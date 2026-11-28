@@ -148,44 +148,8 @@
       wrap.appendChild(b);
     });
   };
-  // Reporting panel artwork: three spherical virions with knobbed surface spikes (shaded body,
-  // stalks and knobs), a soft wave behind them. Deterministic, so it draws the same every time.
-  function virusArt() {
-    var uid = 'vg', P = Math.PI;
-    var defs = '<defs>' +
-      '<radialGradient id="' + uid + 'body" cx="38%" cy="34%" r="70%"><stop offset="0" stop-color="var(--vir-1)"/><stop offset=".55" stop-color="var(--vir-2)"/><stop offset="1" stop-color="var(--vir-3)"/></radialGradient>' +
-      '<radialGradient id="' + uid + 'knob" cx="35%" cy="35%" r="70%"><stop offset="0" stop-color="var(--vir-1)"/><stop offset="1" stop-color="var(--vir-3)"/></radialGradient>' +
-      '<radialGradient id="' + uid + 'glow" cx="50%" cy="50%" r="50%"><stop offset=".55" stop-color="var(--vir-2)" stop-opacity=".22"/><stop offset="1" stop-color="var(--vir-2)" stop-opacity="0"/></radialGradient>' +
-      '<filter id="' + uid + 'soft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="1.6"/></filter></defs>';
-    var rnd = function (k) { var x = Math.sin(k * 12.9898 + 78.233) * 43758.5453; return x - Math.floor(x); };
-    function sphere(cx, cy, r, op, seed, soft) {
-      var n = Math.max(14, Math.round(r / 4.2)), back = '', front = '', tex = '';
-      for (var i = 0; i < n; i++) {
-        var a = i * 2 * P / n + (rnd(seed + i) - .5) * .18, len = 1.32 + (rnd(seed + i * 3) - .5) * .12;
-        var x1 = cx + Math.cos(a) * r * .9, y1 = cy + Math.sin(a) * r * .9, x2 = cx + Math.cos(a) * r * len, y2 = cy + Math.sin(a) * r * len;
-        back += '<line x1="' + x1.toFixed(1) + '" y1="' + y1.toFixed(1) + '" x2="' + x2.toFixed(1) + '" y2="' + y2.toFixed(1) + '" stroke="var(--vir-3)" stroke-width="' + (r * .055).toFixed(1) + '" stroke-linecap="round"/>' +
-          '<circle cx="' + (cx + Math.cos(a) * r * (len + .05)).toFixed(1) + '" cy="' + (cy + Math.sin(a) * r * (len + .05)).toFixed(1) + '" r="' + (r * .1).toFixed(1) + '" fill="url(#' + uid + 'knob)"/>';
-      }
-      // spikes seen face-on on the visible half of the sphere
-      for (var k = 0; k < Math.round(n * .45); k++) {
-        var ang = rnd(seed + 100 + k) * 2 * P, d = Math.sqrt(rnd(seed + 200 + k)) * r * .72, px = cx + Math.cos(ang) * d, py = cy + Math.sin(ang) * d;
-        var sc = 1 - d / r * .45;
-        front += '<line x1="' + px.toFixed(1) + '" y1="' + py.toFixed(1) + '" x2="' + (px + Math.cos(ang) * r * .1 * sc).toFixed(1) + '" y2="' + (py + Math.sin(ang) * r * .1 * sc).toFixed(1) + '" stroke="var(--vir-3)" stroke-width="' + (r * .04).toFixed(1) + '" stroke-linecap="round" opacity=".8"/>' +
-          '<circle cx="' + (px + Math.cos(ang) * r * .13 * sc).toFixed(1) + '" cy="' + (py + Math.sin(ang) * r * .13 * sc).toFixed(1) + '" r="' + (r * .075 * sc).toFixed(1) + '" fill="url(#' + uid + 'knob)"/>';
-      }
-      for (var t = 0; t < Math.round(n * 1.6); t++) {
-        var ta = rnd(seed + 300 + t) * 2 * P, td = Math.sqrt(rnd(seed + 400 + t)) * r * .88;
-        tex += '<circle cx="' + (cx + Math.cos(ta) * td).toFixed(1) + '" cy="' + (cy + Math.sin(ta) * td).toFixed(1) + '" r="' + (r * (.025 + rnd(seed + 500 + t) * .035)).toFixed(1) + '" fill="var(--vir-3)" opacity=".28"/>';
-      }
-      return '<g class="vir-' + seed + '" opacity="' + op + '"' + (soft ? ' filter="url(#' + uid + 'soft)"' : '') + '><circle cx="' + cx + '" cy="' + cy + '" r="' + (r * 1.6) + '" fill="url(#' + uid + 'glow)"/>' + back +
-        '<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" fill="url(#' + uid + 'body)"/>' + tex + front +
-        '<ellipse cx="' + (cx - r * .3) + '" cy="' + (cy - r * .34) + '" rx="' + (r * .32) + '" ry="' + (r * .2) + '" fill="#fff" opacity=".28" transform="rotate(-30 ' + (cx - r * .3) + ' ' + (cy - r * .34) + ')"/></g>';
-    }
-    return '<svg class="pub-art" viewBox="0 0 700 720" preserveAspectRatio="xMaxYMax meet" aria-hidden="true" focusable="false">' + defs +
-      '<path d="M0 560 C150 500 300 640 470 600 S650 520 700 560 V720 H0 Z" fill="#fff" opacity=".35"/>' +
-      '<path d="M0 640 C180 590 330 700 520 660 S660 620 700 640 V720 H0 Z" fill="#fff" opacity=".45"/>' +
-      sphere(606, 22, 40, .6, 7, true) + sphere(290, 578, 46, .6, 19, true) + sphere(560, 498, 100, .92, 31, false) + '</svg>';
-  }
+  // Reporting panel artwork: realistic virus particles drawn on a canvas (virus-art.js).
+  function virusArt() { return '<canvas class="pub-art" aria-hidden="true"></canvas>'; }
 
   B.VIEWS.login = function (v) {
     var srv = B.server || {}, checking = srv.checking, server = srv.available, deployed = !!srv.deployed;
@@ -240,6 +204,7 @@
       '<button class="big cta" id="go-public"><span>' + L('Faire un signalement', 'Make a report') + '</span>' + IC.arrow + '</button></div></section></div>';
     v.innerHTML = '<canvas class="particles" aria-hidden="true"></canvas>' + html;
     particles(B.$('canvas.particles', v));
+    if (B.drawVirusScene) B.drawVirusScene(B.$('canvas.pub-art', v), B.$('.signin-public', v));
     B.passwordEyes(v);
     var msg = function (text, kind) { B.$('#authmsg', v).innerHTML = '<p class="' + (kind === 'ok' ? 'card ok' : 'flag') + '">' + esc(text) + '</p>'; };
     B.$('#login-lang', v).onchange = function () { B.st.lang = this.value; try { localStorage.setItem('bdbv_proto_lang', this.value); } catch (e) { /* ignore */ } B.render(); };
