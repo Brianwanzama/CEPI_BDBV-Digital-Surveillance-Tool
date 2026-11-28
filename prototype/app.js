@@ -1080,15 +1080,15 @@
       kpi(L('Référés pour test', 'Referred for testing'), labReq, L('résultats : ', 'results: ') + labPos + ' + / ' + labNeg + ' −', '', reg('lab', 'assessments', L('Référés pour test', 'Referred for testing'), A.filter(function (a) { return a.lab.status !== 'none'; }))) + '</div>' +
       '<div class="cols"><div><h4>' + L('Par formation sanitaire', 'By health facility') + '</h4>' + (byFac.length ? stacked(byFac) : '<p class="muted">-</p>') + '</div>' +
       '<div><h4>' + L('Par zone de santé', 'By health zone') + '</h4>' + (byZone.length ? stacked(byZone) : '<p class="muted">-</p>') + '</div>' +
-      '<div><h4>' + L('Par tranche d\'âge', 'By age group') + '</h4>' + bars(byAge, '#0f766e') + '</div>' +
-      '<div><h4>' + L('Symptômes les plus fréquents', 'Most common symptoms') + '</h4>' + bars(symp, '#475569') + '</div>' +
-      '<div><h4>' + L('Expositions les plus fréquentes', 'Most common exposures') + '</h4>' + bars(expo, '#7c2d12') + '</div></div>' +
+      '<div><h4>' + L('Par tranche d\'âge', 'By age group') + '</h4>' + bars(byAge, 'var(--navy-3)') + '</div>' +
+      '<div><h4>' + L('Symptômes les plus fréquents', 'Most common symptoms') + '</h4>' + bars(symp, 'var(--sky-500)') + '</div>' +
+      '<div><h4>' + L('Expositions les plus fréquentes', 'Most common exposures') + '</h4>' + bars(expo, 'var(--navy-2)') + '</div></div>' +
       '<p class="disclaimer small">' + L('Résultats de laboratoire affichés uniquement lorsqu\'ils sont autorisés et disponibles. La catégorie de triage n\'est pas un diagnostic.', 'Lab results shown only where authorised and available. Triage category is not a diagnosis.') + '</p></section>' +
 
       '<section class="card"><h2>B. ' + L('Surveillance communautaire (RECO)', 'Community-level surveillance (RECO)') + '</h2><div class="kpis">' +
       kpi(L('Rapports reçus', 'Reports received'), P.length, '', '', reg('rep', 'reports', L('Rapports reçus', 'Reports received'), P)) + kpi(L('Décès rapportés', 'Deaths reported'), sum('deaths_total'), '', '', reg('dt', 'reports', L('Décès rapportés', 'Deaths reported'), evRows('deaths_total'), 'deaths_total')) + kpi(L('Décès inexpliqués', 'Unexplained deaths'), sum('deaths_unexplained'), '', '', reg('du', 'reports', L('Décès inexpliqués', 'Unexplained deaths'), evRows('deaths_unexplained'), 'deaths_unexplained')) + kpi(L('Décès suspects Ebola', 'Suspected Ebola deaths'), sum('deaths_suspected_ebola')) +
       kpi(L('Alertes Ebola communautaires', 'Community Ebola alerts'), sum('alerts'), '', '', reg('ca', 'reports', L('Alertes Ebola communautaires', 'Community Ebola alerts'), evRows('alerts'), 'alerts')) + kpi(L('Inhumations', 'Burials'), sum('burials'), '', '', reg('bu', 'reports', L('Inhumations', 'Burials'), evRows('burials'), 'burials')) + kpi(L('Groupes de cas', 'Clusters'), sum('clusters'), '', '', reg('cl', 'reports', L('Groupes de cas', 'Clusters'), evRows('clusters'), 'clusters')) + kpi(L('Évènements à vérifier', 'Events awaiting verification'), awaiting, evs.length + ' ' + L('évènements au total', 'events in total'), awaiting ? 'k-AMBER' : '') + '</div>' +
-      '<div class="cols"><div><h4>' + L('Villages avec le plus de signaux', 'Villages with most signals') + '</h4>' + (byVill.length ? bars(byVill, '#6d28d9') : '<p class="muted">-</p>') + '</div></div></section>' +
+      '<div class="cols"><div><h4>' + L('Villages avec le plus de signaux', 'Villages with most signals') + '</h4>' + (byVill.length ? bars(byVill, 'var(--burg)') : '<p class="muted">-</p>') + '</div></div></section>' +
 
       (window.BDBV.tatPanel ? '<section class="card"><h2>' + L('Délais de traitement des alertes', 'Alert turnaround times') + '</h2>' + window.BDBV.tatPanel(function (q) { return inGeo(q.geo || {}, Object.assign({}, f, { facility: '' })); }) + '</section>' : '') +
       '<section class="card"><h2>C. ' + L('Carte (aperçu)', 'Map (overview)') + '</h2>' + (window.BDBV.mapMini ? window.BDBV.mapMini(A, P) : '') + '<p class="small">' + L('Carte interactive complète : onglet « Carte ».', 'Full interactive map: "Map" tab.') + '</p></section>' +
@@ -1231,7 +1231,9 @@
     initVoiceCapabilities();
     // With a server session the data come from the server, never from the local demo generator.
     var deployed = window.BDBV.server && window.BDBV.server.deployed;
-    if (deployed) { ['assessments', 'reports', 'alerts', 'queue', 'contacts', 'samples', 'rumours', 'history'].forEach(function (k) { db[k] = (db[k] || []).filter(function (x) { return !x.demo; }); }); save(); }
+    // Remove only demonstration records generated on this device; records that came from the server
+    // (they carry a server version, _v) stay, even when the server holds synthetic data.
+    if (deployed) { ['assessments', 'reports', 'alerts', 'queue', 'contacts', 'samples', 'rumours', 'history'].forEach(function (k) { db[k] = (db[k] || []).filter(function (x) { return !x.demo || x._v != null; }); }); save(); }
     else if (!window.BDBV.serverMode && (upgraded || (!db.assessments.length && !db.reports.length))) seedDemo();
     render();
   }

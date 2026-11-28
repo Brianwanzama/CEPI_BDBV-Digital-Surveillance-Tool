@@ -102,7 +102,8 @@
         ((b.actions || []).length ? '<p><b>' + L('Prochaines 24 heures', 'Next 24 hours') + '</b></p><ol class="small">' + b.actions.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ol>' : '') +
         ((b.caveats || []).length ? '<p class="small muted">' + esc(b.caveats.join(' · ')) + '</p>' : '') : '') +
       (err ? '<p class="flag small">' + esc(err) + '</p>' : '') +
-      '<button type="button" class="sm" id="aibriefgo"' + (busy ? ' disabled' : '') + '>' + (busy ? L('Rédaction…', 'Writing…') : (b ? L('Actualiser', 'Refresh') : L('Rédiger la note', 'Write the brief'))) + '</button></section>';
+      '<div class="aiactions"><button type="button" class="sm" id="aibriefgo"' + (busy ? ' disabled' : '') + '>' + (busy ? L('Rédaction…', 'Writing…') : (b ? L('Actualiser', 'Refresh') : L('Rédiger la note', 'Write the brief'))) + '</button>' +
+      (b && !busy ? ' <button type="button" class="sm ghost" id="aibriefclear">' + L('Effacer', 'Clear') + '</button>' : '') + '</div></section>';
   }
   B.aiBrief = function (el, where) {
     if (!el || BRIEF_ROLES.indexOf(B.st.role) < 0) return;
@@ -110,7 +111,9 @@
       if (!document.body.contains(el)) return;
       if (!can('brief')) { el.innerHTML = ''; return; }
       var d = db(), key = briefKey(), cached = (d.aibrief || {})[key];
+      var cleared = (d.aibriefCleared || {})[key];
       var go = function () {
+        if (d.aibriefCleared) delete d.aibriefCleared[key];
         el.innerHTML = briefHTML(cached, true);
         run('brief', briefPayload()).then(function (b) {
           if (b.status !== 'ok') throw { code: b.error };
@@ -118,10 +121,19 @@
           if (document.body.contains(el)) { el.innerHTML = briefHTML(b); bind(); }
         }).catch(function (e) { if (document.body.contains(el)) { el.innerHTML = briefHTML(cached, false, L('Note impossible : ', 'Brief not available: ') + errText(e)); bind(); } });
       };
-      var bind = function () { var b = el.querySelector('#aibriefgo'); if (b) b.onclick = go; };
+      var bind = function () {
+        var b = el.querySelector('#aibriefgo'); if (b) b.onclick = go;
+        var c = el.querySelector('#aibriefclear'); if (c) c.onclick = function () {
+          // Clear: the brief is removed from this device and not rewritten automatically until asked again.
+          if (d.aibrief) delete d.aibrief[key];
+          d.aibriefCleared = d.aibriefCleared || {}; d.aibriefCleared[key] = new Date().toISOString(); cached = null; B.save();
+          B.audit('ai_brief_clear', 'dashboard', key, '');
+          el.innerHTML = briefHTML(null); bind();
+        };
+      };
       el.innerHTML = briefHTML(cached); bind();
       // On the deployed system a fresh brief is written once every 6 hours; on claude.ai, on request.
-      if (mode() === 'server' && (!cached || Date.now() - new Date(cached.at).getTime() > 6 * 36e5) && B.st.online) go();
+      if (mode() === 'server' && !cleared && (!cached || Date.now() - new Date(cached.at).getTime() > 6 * 36e5) && B.st.online) go();
     });
   };
 
@@ -143,7 +155,7 @@
       (r ? '<p>' + esc(r.summary) + '</p><p><b>' + L('Recommandation', 'Recommendation') + ' :</b> <span class="prio ai p-' + (r.recommendation === 'approve' ? 'low' : (r.recommendation === 'repeat' ? 'high' : 'medium')) + '">' + esc(rec[r.recommendation] || r.recommendation) + '</span></p>' +
         ((r.issues || []).length ? '<ul class="small">' + r.issues.map(function (i) { return '<li><span class="prio p-' + esc(i.severity) + '">' + esc(i.severity) + '</span> ' + esc(i.text) + '</li>'; }).join('') + '</ul>' : '') +
         (r.suggested_comment ? '<p class="small"><b>' + L('Commentaire proposé', 'Suggested comment') + ' :</b> ' + esc(r.suggested_comment) + (B.$('#lretnote') !== undefined ? ' <button type="button" class="ghost sm" id="ailabuse">' + L('Utiliser', 'Use') + '</button>' : '') + '</p>' : '') : '') +
-      '<button type="button" class="sm" id="ailabgo">' + (r ? L('Vérifier à nouveau', 'Check again') : L('Vérifier avec l\'IA', 'Check with AI')) + '</button></div>';
+      '<div class="aiactions"><button type="button" class="sm" id="ailabgo">' + (r ? L('Vérifier à nouveau', 'Check again') : L('Vérifier avec l\'IA', 'Check with AI')) + '</button>' + (r ? ' <button type="button" class="sm ghost" id="ailabclear">' + L('Effacer', 'Clear') + '</button>' : '') + '</div></div>';
   };
   B.bindAiLab = function (box, s, redraw) {
     var go = box.querySelector('#ailabgo'); if (!go) return;
@@ -154,6 +166,7 @@
         var d = db(); d.ailab = d.ailab || {}; d.ailab[s.id] = r; B.save(); B.audit('ai_lab_review', 'sample', s.id, r.recommendation); redraw();
       }).catch(function (e) { go.disabled = false; go.textContent = L('Réessayer', 'Try again'); B.notify(L('Vérification impossible : ', 'Check not available: ') + errText(e), 'err'); });
     };
+    var clr = box.querySelector('#ailabclear'); if (clr) clr.onclick = function () { var d = db(); if (d.ailab) delete d.ailab[s.id]; B.save(); redraw(); };
     var use = box.querySelector('#ailabuse'); if (use) use.onclick = function () { var r = db().ailab[s.id], t = box.querySelector('#lretnote') || box.querySelector('[name=rnote]'); if (t && r) { t.value = r.suggested_comment; t.dispatchEvent(new Event('input', { bubbles: true })); t.focus(); } };
   };
 

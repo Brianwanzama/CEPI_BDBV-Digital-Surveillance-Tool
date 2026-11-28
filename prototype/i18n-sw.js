@@ -330,3 +330,15 @@
     'Acknowledged alerts': 'Tahadhari zilizopokelewa'
   });
 })();
+(function () {
+  'use strict';
+  // Sign-in page polish and AI clear buttons.
+  Object.assign(window.BDBV_SW, {
+    'Enter your username': 'Weka jina lako la mtumiaji',
+    'Enter your password': 'Weka nenosiri lako',
+    'Show password': 'Onyesha nenosiri',
+    'Hide password': 'Ficha nenosiri',
+    'Choose your role (fills in the username)': 'Chagua kazi yako (inajaza jina la mtumiaji)',
+    'Clear': 'Futa'
+  });
+})();

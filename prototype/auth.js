@@ -121,6 +121,56 @@
   }
   var REQ_ROLES = ['soignant', 'clinician', 'reco', 'surveillant', 'zone_officer', 'lab', 'lab_manager', 'facility_head', 'decideur'];
 
+  // Line icons (inline SVG, inherit the text colour).
+  var IC = {
+    user: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg>',
+    lock: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/><circle cx="12" cy="16" r="1.2"/></svg>',
+    eye: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
+    eyeOff: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18"/><path d="M10.6 5.1A10.7 10.7 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4.1M6.6 6.6C3.8 8.4 2 12 2 12s3.6 7 10 7c1.6 0 3-.4 4.3-1"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>',
+    signin: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4"/><path d="M10 16l4-4-4-4"/><path d="M14 12H4"/></svg>',
+    arrow: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="M13 6l6 6-6 6"/></svg>'
+  };
+  B.ICONS = IC;
+  function field(label, inputHTML, icon) { return '<label class="fld"><span class="fld-l">' + label + '</span><span class="inwrap' + (icon ? ' has-ic' : '') + '">' + (icon ? '<span class="in-ic">' + icon + '</span>' : '') + inputHTML + '</span></label>'; }
+  // Show / hide button on every password field of a screen (the value is never changed or stored).
+  B.passwordEyes = function (root) {
+    Array.prototype.forEach.call((root || document).querySelectorAll('input[type=password]'), function (inp) {
+      if (inp.dataset.eye) return; inp.dataset.eye = '1'; inp.setAttribute('data-nodraft', ''); // never kept as a draft, even while shown
+      var wrap = inp.parentNode;
+      if (!wrap.classList || !wrap.classList.contains('inwrap')) { wrap = document.createElement('span'); wrap.className = 'inwrap'; inp.parentNode.insertBefore(wrap, inp); wrap.appendChild(inp); }
+      wrap.classList.add('has-eye');
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'eyebtn';
+      var set = function (shown) { inp.type = shown ? 'text' : 'password'; b.innerHTML = shown ? IC.eyeOff : IC.eye; b.setAttribute('aria-pressed', String(shown)); b.setAttribute('aria-label', shown ? L('Masquer le mot de passe', 'Hide password') : L('Afficher le mot de passe', 'Show password')); b.title = b.getAttribute('aria-label'); };
+      set(false);
+      b.onclick = function () { var pos = inp.selectionStart; set(inp.type === 'password'); inp.focus(); try { inp.setSelectionRange(pos, pos); } catch (e) { /* ignore */ } };
+      // never leave a password readable when the form is sent
+      if (inp.form) inp.form.addEventListener('submit', function () { set(false); }, true);
+      wrap.appendChild(b);
+    });
+  };
+  // Filovirus (thread-like, with the typical hooked end) and two faint round virions, drawn with
+  // dashed strokes: the dashes of a wide stroke make the surface spikes.
+  function virusArt() {
+    // Filovirus: a long filament ending in a hook, glycoprotein spikes along it, the helical
+    // nucleocapsid inside. Round virions: spikes with knobbed tips (pathLength keeps them aligned).
+    var filo = 'M660 600 C590 540 600 455 540 410 S420 380 395 300 C378 240 410 192 458 196 C503 200 515 246 486 266';
+    var ball = function (cx, cy, r, op) {
+      var c = function (rr, w, dash, extra) { return '<circle cx="' + cx + '" cy="' + cy + '" r="' + rr + '" pathLength="100" fill="none" stroke-width="' + w + '" stroke-dasharray="' + dash + '"' + extra + '/>'; };
+      return '<g opacity="' + op + '">' +
+        c(r + 7, 14, '0.9 3.1', ' stroke="var(--virus-spike)"') +
+        c(r + 15, 6, '0.01 3.99', ' stroke="var(--virus-edge)" stroke-linecap="round" stroke-dashoffset="-0.45"') +
+        '<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" fill="var(--virus-body)" stroke="var(--virus-edge)" stroke-width="2.5"/>' +
+        '<circle cx="' + cx + '" cy="' + cy + '" r="' + (r * 0.66) + '" fill="none" stroke="var(--virus-core)" stroke-width="3" stroke-dasharray="4 5"/>' +
+        '<circle cx="' + (cx - r * 0.3) + '" cy="' + (cy - r * 0.3) + '" r="' + (r * 0.22) + '" fill="#fff" opacity=".45"/></g>';
+    };
+    return '<svg class="pub-art" viewBox="0 0 640 600" aria-hidden="true" focusable="false">' +
+      '<g class="filo" opacity=".95"><path d="' + filo + '" fill="none" stroke="var(--virus-spike)" stroke-width="44" stroke-dasharray="2.2 8"/>' +
+      '<path d="' + filo + '" fill="none" stroke="var(--virus-edge)" stroke-width="30" stroke-linecap="round"/>' +
+      '<path d="' + filo + '" fill="none" stroke="var(--virus-body)" stroke-width="25" stroke-linecap="round"/>' +
+      '<path d="' + filo + '" fill="none" stroke="var(--virus-core)" stroke-width="8" stroke-linecap="round" stroke-dasharray="6 4"/></g>' +
+      ball(520, 120, 50, 0.85) + ball(190, 470, 30, 0.6) + ball(120, 300, 17, 0.4) + '</svg>';
+  }
+
   B.VIEWS.login = function (v) {
     var srv = B.server || {}, checking = srv.checking, server = srv.available, deployed = !!srv.deployed;
     var langs = [['en', 'English'], ['fr', 'Français'], ['sw', 'Kiswahili']];
@@ -129,7 +179,7 @@
     var html = live + '<div class="signin"><section class="panel signin-main"><img class="signin-logo" src="assets/logo.png" alt="IDΣMU, Mathematical Modelling Unit, Uganda" width="640" height="310">' +
       '<p class="eyebrow">' + L('Accès réservé', 'Restricted access') + '</p>' +
       '<div class="authtabs" role="tablist"><button type="button" role="tab" data-mode="signin" aria-selected="' + (mode !== 'request') + '">' + L('Se connecter', 'Sign in') + '</button><button type="button" role="tab" data-mode="request" aria-selected="' + (mode === 'request') + '">' + L('Demander un compte', 'Request an account') + '</button></div>' +
-      '<label class="inl">' + L('Langue', 'Language') + ' <select id="login-lang">' + langs.map(function (l) { return '<option value="' + l[0] + '"' + (B.st.lang === l[0] ? ' selected' : '') + '>' + l[1] + '</option>'; }).join('') + '</select></label>';
+      '<label class="inl langrow">' + L('Langue', 'Language') + ' <select id="login-lang">' + langs.map(function (l) { return '<option value="' + l[0] + '"' + (B.st.lang === l[0] ? ' selected' : '') + '>' + l[1] + '</option>'; }).join('') + '</select></label>';
     var demoNote = !server && !checking && !deployed ? '<p class="note">' + L('Mode démonstration : aucun serveur n\'est connecté, la demande n\'est donc pas envoyée. Sur le système déployé, elle va à l\'administrateur du système.', 'Demonstration mode: no server is connected, so this request is not sent. On the deployed system it goes to the system administrator.') + '</p>' : '';
     var real = server || deployed; // the deployed system: always the password form, never the demonstration
     var status = !deployed ? '' : (checking ? '<p class="connected"><span class="dot"></span> ' + L('Connexion au serveur… (un serveur en veille peut mettre jusqu\'à une minute)', 'Connecting to the server… (a server that was asleep can take up to a minute)') + '</p>'
@@ -154,13 +204,14 @@
         '<button class="primary" type="submit">' + L('Envoyer', 'Send') + '</button> <button type="button" class="ghost" data-mode="signin">' + L('Retour', 'Back') + '</button></form>' + demoNote;
       }
     } else if (real) {
-      html += '<form id="loginform" class="authform" autocomplete="on"><label>' + L('Identifiant', 'Username') + '<input id="login-user" autocomplete="username" autocapitalize="none" required></label>' +
-        '<label>' + L('Mot de passe', 'Password') + '<input id="login-pass" type="password" autocomplete="current-password" required></label>' +
-        '<button class="primary" type="submit">' + L('Se connecter', 'Sign in') + '</button>' +
+      html += '<form id="loginform" class="authform" autocomplete="on">' +
+        field(L('Identifiant', 'Username'), '<input id="login-user" autocomplete="username" autocapitalize="none" required placeholder="' + L('Saisissez votre identifiant', 'Enter your username') + '">', IC.user) +
+        field(L('Mot de passe', 'Password'), '<input id="login-pass" type="password" autocomplete="current-password" required placeholder="' + L('Saisissez votre mot de passe', 'Enter your password') + '">', IC.lock) +
+        '<button class="primary block" type="submit">' + IC.signin + '<span>' + L('Se connecter', 'Sign in') + '</span></button>' +
         '<button type="button" class="linkbtn" data-mode="forgot">' + L('Mot de passe oublié ?', 'Forgot password?') + '</button></form>' + status +
-        '<p class="small rolehint">' + L('Ou choisissez votre fonction : l\'identifiant est rempli, il reste à saisir le mot de passe.', 'Or choose your role: the username is filled in, then enter your password.') + '</p>' +
-        '<div class="accounts">' + DEMO.map(function (a) { return '<button type="button" class="account" data-pick="' + a[0] + '"><span class="acc-role">' + esc(B.t('role_' + a[1])) + '</span><span class="acc-user">' + esc(a[0]) + '</span></button>'; }).join('') + '</div>' +
-        '<p class="disclaimer small">' + L('Pilote : données synthétiques uniquement. Ne saisissez pas de données réelles de patients.', 'Pilot: synthetic data only. Do not enter real patient data.') + '</p>';
+        '<details class="rolepick"' + (B.$('#login-user') && B.$('#login-user').value ? ' open' : '') + '><summary>' + L('Choisir votre fonction (remplit l\'identifiant)', 'Choose your role (fills in the username)') + '</summary>' +
+        '<div class="accounts">' + DEMO.map(function (a) { return '<button type="button" class="account" data-pick="' + a[0] + '"><span class="acc-role">' + esc(B.t('role_' + a[1])) + '</span><span class="acc-user">' + esc(a[0]) + '</span></button>'; }).join('') + '</div></details>' +
+        '<p class="disclaimer small pilot">' + L('Pilote : données synthétiques uniquement. Ne saisissez pas de données réelles de patients.', 'Pilot: synthetic data only. Do not enter real patient data.') + '</p>';
     } else if (checking) {
       html += '<p class="muted">' + L('Recherche du serveur…', 'Looking for the server…') + '</p>';
     } else {
@@ -168,11 +219,12 @@
         '<div class="accounts">' + DEMO.map(function (a) { return '<button class="account" data-demo="' + a[0] + '"><span class="acc-role">' + esc(B.t('role_' + a[1])) + '</span><span class="acc-user">' + esc(a[0]) + '</span></button>'; }).join('') + '</div>' +
         '<button type="button" class="linkbtn" data-mode="forgot">' + L('Mot de passe oublié ?', 'Forgot password?') + '</button>';
     }
-    html += '<div id="authmsg" aria-live="polite"></div></section><section class="panel signin-public"><p class="eyebrow">' + L('Pas de compte nécessaire', 'No account needed') + '</p><h2>' + L('Signaler un évènement de santé', 'Report a health event') + '</h2>' +
-      '<p>' + L('Un décès inexpliqué, plusieurs malades dans une famille, une inhumation à risque ? Tout le monde peut le signaler, de façon anonyme si vous le souhaitez.', 'An unexplained death, several sick people in one family, a risky burial? Anyone can report it, anonymously if you wish.') + '</p>' +
-      '<button class="big" id="go-public">' + L('Faire un signalement', 'Make a report') + '</button></section></div>';
+    html += '<div id="authmsg" aria-live="polite"></div></section><section class="panel signin-public">' + virusArt() + '<div class="pub-body"><p class="eyebrow tag">' + L('Pas de compte nécessaire', 'No account needed') + '</p><h2>' + L('Signaler un évènement de santé', 'Report a health event') + '</h2>' +
+      '<p class="pub-lead">' + L('Un décès inexpliqué, plusieurs malades dans une famille, une inhumation à risque ? Tout le monde peut le signaler, de façon anonyme si vous le souhaitez.', 'An unexplained death, several sick people in one family, a risky burial? Anyone can report it, anonymously if you wish.') + '</p>' +
+      '<button class="big cta" id="go-public"><span>' + L('Faire un signalement', 'Make a report') + '</span>' + IC.arrow + '</button></div></section></div>';
     v.innerHTML = '<canvas class="particles" aria-hidden="true"></canvas>' + html;
     particles(B.$('canvas.particles', v));
+    B.passwordEyes(v);
     var msg = function (text, kind) { B.$('#authmsg', v).innerHTML = '<p class="' + (kind === 'ok' ? 'card ok' : 'flag') + '">' + esc(text) + '</p>'; };
     B.$('#login-lang', v).onchange = function () { B.st.lang = this.value; try { localStorage.setItem('bdbv_proto_lang', this.value); } catch (e) { /* ignore */ } B.render(); };
     B.$('#go-public', v).onclick = B.reportAsPublic;
@@ -225,6 +277,7 @@
       '<label>' + L('Nouveau mot de passe (10 caractères ou plus, lettres et chiffres)', 'New password (10+ characters, letters and digits)') + '<input id="cp-new" type="password" autocomplete="new-password" required minlength="10"></label>' +
       '<label>' + L('Confirmer le nouveau mot de passe', 'Confirm new password') + '<input id="cp-new2" type="password" autocomplete="new-password" required minlength="10"></label>' +
       '<button class="primary" type="submit">' + L('Enregistrer', 'Save') + '</button>' + (forced ? '' : ' <button type="button" class="ghost" id="cp-back">' + L('Annuler', 'Cancel') + '</button>') + '</form><div id="authmsg" aria-live="polite"></div></section></div>';
+    B.passwordEyes(v);
     var msg = function (text) { B.$('#authmsg', v).innerHTML = '<p class="flag">' + esc(text) + '</p>'; };
     if (B.$('#cp-back', v)) B.$('#cp-back', v).onclick = function () { B.go('home'); };
     B.$('#cpform', v).onsubmit = function (e) {

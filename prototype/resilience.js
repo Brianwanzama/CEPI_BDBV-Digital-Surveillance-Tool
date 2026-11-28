@@ -161,7 +161,7 @@
         : L('Verrouillé après ', 'Locked after ') + limitMin() + L(' minutes sans utilisation. Rien de ce que vous avez saisi n\'est perdu.', ' minutes without use. Nothing you entered has been lost.');
     }
     B.lock.setMsg = setMsg; setMsg();
-    var pw = document.getElementById('lockpw'); setTimeout(function () { pw.focus(); }, 50);
+    var pw = document.getElementById('lockpw'); if (B.passwordEyes) B.passwordEyes(o); setTimeout(function () { pw.focus(); }, 50);
     document.getElementById('lockform').onsubmit = function (e) {
       e.preventDefault();
       var m = document.getElementById('lockmsg'); m.hidden = true;

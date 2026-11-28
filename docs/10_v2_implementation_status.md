@@ -112,6 +112,16 @@ The technical assessment of 28 November 2026 found the causes of three problems 
 | Individual case report | **Implemented** | "Case report (PDF)" on the case screen, the patient list and case management: identification (names only for roles allowed to see them), triage, laboratory tests, care history, verification status. The laboratory report now downloads in the claude.ai demonstration too |
 | Laboratory manager requests | **Fixed** | The request form is open for every role that may request a test, the laboratory manager included |
 
+## 10.2g Update: visual identity, password display, AI clear, refresh fix
+
+| Item | Status | Notes |
+|---|---|---|
+| Sign-in page | **Redesigned, same content and functions** | Same layout (top disclaimer, header, sign-in panel, public reporting panel, bottom disclaimer). Deep navy header, white sign-in panel with icons in the fields, light-blue public reporting panel with a faint drawing of a filovirus (the thread-like shape of Ebola and Bundibugyo virus, with its hooked end and surface spikes) and two round virions echoing the IDΣMU logo, burgundy for the main buttons and the "No account needed" label, very light blue-grey page. The ten role cards are folded under "Choose your role (fills in the username)", so the two panels are balanced. Tested at desktop, tablet and phone width |
+| Colours across the system | **Implemented** | One set of colour tokens (navy, light blue, white, burgundy accent, blue-grey page; dark-mode values included) used by every screen: navigation with a burgundy underline on the open tab, burgundy main buttons, light-blue information boxes, figures in navy, dashboard bars in the same blues. Risk colours (red, amber, green) are unchanged |
+| Show password | **Implemented** | An eye button on every password field (sign-in, account request, change password, lock screen). The password is hidden again when the form is sent and is never kept as a draft |
+| Clear AI content | **Implemented** | The AI situation brief and the AI laboratory check have a Clear button next to Refresh; a cleared brief is not written again automatically until someone asks |
+| Records disappearing after a refresh | **Fixed** | At start-up the deployed app removed records marked as demonstration, including synthetic records that came from the server, which the next update did not send again. Only demonstration records generated on the device are removed now; a test checks that "My work" figures are identical before and after a refresh |
+
 ## 10.3 Outstanding issues and inputs needed
 
 1. **Gazetteer below health-zone level** (MoH/DSNIS, possibly GRID3): health-area and village lists with codes and verified coordinates, and the master facility list. Province and health-zone boundaries are now in place (document 11 §11.9).
