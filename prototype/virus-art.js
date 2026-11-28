@@ -121,12 +121,12 @@
 
   /* ---------- layout: keep clear of the text and the button ---------- */
   function keepOut(panel) {
-    var pr = panel.getBoundingClientRect(), out = [];
+    var pr = panel.getBoundingClientRect(), out = [], k = panel.clientWidth ? pr.width / panel.clientWidth : 1; k = k || 1;
     Array.prototype.forEach.call(panel.querySelectorAll('.pub-body > *'), function (el) {
       var rects;
       if (/^(H2|P)$/.test(el.tagName)) { var rg = document.createRange(); rg.selectNodeContents(el); rects = Array.prototype.slice.call(rg.getClientRects()); }
       else rects = [el.getBoundingClientRect()];
-      rects.forEach(function (b) { if (b.width && b.height) out.push({ x: b.left - pr.left - 14, y: b.top - pr.top - 14, w: b.width + 28, h: b.height + 28 }); });
+      rects.forEach(function (b) { if (b.width && b.height) out.push({ x: (b.left - pr.left) / k - 14, y: (b.top - pr.top) / k - 14, w: b.width / k + 28, h: b.height / k + 28 }); });
     });
     return out;
   }

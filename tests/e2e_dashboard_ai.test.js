@@ -62,7 +62,7 @@ let n = 0; const ok = (m) => { n++; console.log('ok -', m); };
   const before = await surv.evaluate(() => Object.keys(BDBVApp.db().ai || {}).length);
   await surv.click('#qaibatch');
   // new suggestions, or every report already analysed by the server in the background
-  await surv.waitForFunction((b) => Object.keys(BDBVApp.db().ai || {}).length > b || (BDBVApp.db().queue || []).filter((q) => q.source === 'rumour').every((q) => (BDBVApp.db().ai || {})[q.id]), before, { timeout: 60000 });
+  await surv.waitForFunction((b) => Object.keys(BDBVApp.db().ai || {}).length > b || (BDBVApp.db().queue || []).filter((q) => q.source === 'rumour' && !q.stages.approved).every((q) => (BDBVApp.db().ai || {})[q.id]), before, { timeout: 60000 });
   await surv.waitForSelector('.prio.ai', { timeout: 60000 });
   ok('verification: "AI: analyse new reports and rumours" gives each one a suggested priority, shown apart from the rule priority');
 

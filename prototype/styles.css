@@ -874,3 +874,63 @@ canvas.particles { opacity: .35; }
 canvas.pub-art { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; opacity: 1; }
 @media (max-width: 560px) { canvas.pub-art { opacity: 1; } }
 @media (max-width: 560px) { .signin-public { padding-bottom: 190px; } }
+
+/* ---- Sign-in screen fits one screen on laptops and desktops (spacing scales with height) ---- */
+.formlinks { flex-wrap: wrap; row-gap: 4px; }
+.formlinks .rolepick { margin: 0; }
+.formlinks .rolepick > summary { padding: 4px 0; }
+.formlinks .rolepick[open] { flex-basis: 100%; }
+@media (min-width: 900px) {
+  body.at-login .banner { padding-top: 4px; padding-bottom: 4px; font-size: 12.5px; }
+  body.at-login .top { padding-top: clamp(6px, 1.1vh, 14px); padding-bottom: clamp(6px, 1.1vh, 14px); }
+  body.at-login .top .logo { width: clamp(38px, 5vh, 50px); height: clamp(38px, 5vh, 50px); }
+  body.at-login .top h1 { font-size: clamp(18px, 2.4vh, 23px); }
+  body.at-login .top p { font-size: 12.5px; }
+  body.at-login main { padding: clamp(6px, 1.3vh, 16px) 16px 0; }
+  body.at-login .livecard { margin-top: 0; padding: 6px 14px; font-size: 14px; }
+  body.at-login .signin { margin: clamp(6px, 1.3vh, 18px) auto; gap: 20px; }
+  body.at-login .signin-main { padding: clamp(12px, 2.1vh, 28px) clamp(24px, 3vw, 40px); }
+  body.at-login .signin-logo { width: auto; max-width: 82%; height: clamp(60px, 12vh, 170px); margin: 0 auto clamp(4px, 1.1vh, 16px); object-fit: contain; }
+  body.at-login .signin-main > .eyebrow { margin: 0 0 clamp(8px, 1.3vh, 14px); padding-bottom: 8px; font-size: 13px; }
+  body.at-login .authtabs { margin-bottom: clamp(6px, 1.1vh, 14px); }
+  body.at-login .authtabs button { min-height: clamp(36px, 4.6vh, 46px); padding: 6px 22px; font-size: 15px; }
+  body.at-login .langrow { margin: 0; }
+  body.at-login .langrow select { min-height: 38px !important; padding-top: 4px; padding-bottom: 4px; }
+  body.at-login .signin-main form.authform { gap: clamp(6px, 1vh, 12px); margin-top: clamp(4px, .9vh, 12px); }
+  body.at-login .fld { gap: 3px; }
+  body.at-login .fld .fld-l { font-size: 15px; }
+  body.at-login .inwrap > input { min-height: clamp(40px, 5.2vh, 50px) !important; font-size: 15px; }
+  body.at-login button.primary.block { min-height: clamp(40px, 5.2vh, 52px); font-size: 17px; }
+  body.at-login .signin-main .linkbtn { font-size: 15px; padding: 2px; }
+  body.at-login .signin-main .pilot { margin-top: clamp(8px, 1.3vh, 18px); padding: 7px 14px; font-size: 13px; }
+  body.at-login .signin-main .note { padding: 6px 10px; margin: 4px 0; }
+  body.at-login .accounts { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+  body.at-login .account { padding: 5px 10px; min-height: 0; }
+  body.at-login .account .acc-role { font-size: 13px; }
+  body.at-login .account .acc-user { font-size: 11.5px; }
+  body.at-login .signin-public { min-height: 0; padding: clamp(20px, 4vh, 52px) clamp(24px, 3vw, 44px) clamp(20px, 3vh, 44px); }
+  body.at-login .signin-public .eyebrow.tag { margin-bottom: clamp(10px, 1.9vh, 22px); font-size: 13px; padding: 6px 16px; }
+  body.at-login .signin-public h2 { font-size: clamp(28px, 4.3vh, 44px); margin-bottom: clamp(10px, 1.7vh, 20px); padding-bottom: clamp(10px, 1.7vh, 20px); }
+  body.at-login .signin-public .pub-lead { font-size: clamp(16px, 2.2vh, 21px); margin-bottom: clamp(14px, 2.5vh, 30px); }
+  body.at-login .signin-public button.cta { font-size: clamp(17px, 2.3vh, 22px); padding: clamp(10px, 1.6vh, 17px) clamp(20px, 2vw, 30px); }
+  body.at-login .foot.disclaimer { margin: clamp(4px, 1vh, 20px) auto clamp(6px, 1.2vh, 20px); padding: 7px 20px 7px 56px; font-size: 13px; }
+  body.at-login .foot.disclaimer::before { width: 20px; height: 20px; }
+}
+/* phones: the same content, tighter, so less scrolling */
+@media (max-width: 899px) {
+  body.at-login .signin-logo { width: min(260px, 70%); margin-bottom: 8px; }
+  body.at-login .signin-main { padding-top: 16px; padding-bottom: 16px; }
+  body.at-login .signin-main > .eyebrow { margin-bottom: 10px; }
+  body.at-login .authtabs { margin-bottom: 10px; }
+  body.at-login .signin-public { padding-top: 22px; }
+  body.at-login .signin-public .eyebrow.tag { margin-bottom: 12px; }
+  body.at-login .signin-public .pub-lead { margin-bottom: 18px; }
+}
+/* Sign-in screen: centred in the window on tall screens; footer aligned with the panels */
+@media (min-width: 900px) {
+  body.at-login { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; }
+  body.at-login main { flex: 1 0 auto; width: 100%; display: flex; flex-direction: column; justify-content: center; }
+  body.at-login #view { width: 100%; }
+  body.at-login .foot.disclaimer { width: calc(100% - 32px); max-width: 1380px; }
+}
+@media (min-width: 900px) { body.at-login .signin, body.at-login .livecard { width: calc(100% - 32px); } }

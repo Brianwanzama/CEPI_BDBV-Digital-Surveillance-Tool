@@ -151,6 +151,22 @@
   // Reporting panel artwork: realistic virus particles drawn on a canvas (virus-art.js).
   function virusArt() { return '<canvas class="pub-art" aria-hidden="true"></canvas>'; }
 
+  // On laptops and desktops the sign-in screen fits the window: the spacing scales with the screen
+  // height (styles.css); if it is still taller (small or zoomed window), the two panels are shown a
+  // little smaller, never below 80 %.
+  function fitLogin() {
+    var sg = document.querySelector('.signin'); if (!sg || B.st.tab !== 'login') return;
+    sg.style.zoom = '';
+    if (window.innerWidth < 900) return;
+    var over = document.documentElement.scrollHeight - window.innerHeight;
+    if (over <= 0) return;
+    var h = sg.getBoundingClientRect().height;
+    sg.style.zoom = Math.max(0.8, (h - over - 2) / h).toFixed(3);
+  }
+  var fitTimer = null;
+  if (typeof window.addEventListener === 'function') window.addEventListener('resize', function () { clearTimeout(fitTimer); fitTimer = setTimeout(fitLogin, 120); });
+  B.fitLogin = fitLogin;
+
   B.VIEWS.login = function (v) {
     var srv = B.server || {}, checking = srv.checking, server = srv.available, deployed = !!srv.deployed;
     var langs = [['en', 'English'], ['fr', 'Français'], ['sw', 'Kiswahili']];
@@ -188,9 +204,9 @@
         field(L('Identifiant', 'Username'), '<input id="login-user" autocomplete="username" autocapitalize="none" required placeholder="' + L('Saisissez votre identifiant', 'Enter your username') + '">', IC.user) +
         field(L('Mot de passe', 'Password'), '<input id="login-pass" type="password" autocomplete="current-password" required placeholder="' + L('Saisissez votre mot de passe', 'Enter your password') + '">', IC.lock) +
         '<button class="primary block" type="submit">' + IC.signin + '<span>' + L('Se connecter', 'Sign in') + '</span></button>' +
-        '<div class="formlinks"><button type="button" class="linkbtn" data-mode="forgot">' + L('Mot de passe oublié ?', 'Forgot password?') + '</button></div></form>' + status +
+        '<div class="formlinks"><button type="button" class="linkbtn" data-mode="forgot">' + L('Mot de passe oublié ?', 'Forgot password?') + '</button>' +
         '<details class="rolepick"' + (B.$('#login-user') && B.$('#login-user').value ? ' open' : '') + '><summary>' + L('Choisir votre fonction (remplit l\'identifiant)', 'Choose your role (fills in the username)') + '</summary>' +
-        '<div class="accounts">' + DEMO.map(function (a) { return '<button type="button" class="account" data-pick="' + a[0] + '"><span class="acc-role">' + esc(B.t('role_' + a[1])) + '</span><span class="acc-user">' + esc(a[0]) + '</span></button>'; }).join('') + '</div></details>' +
+        '<div class="accounts">' + DEMO.map(function (a) { return '<button type="button" class="account" data-pick="' + a[0] + '"><span class="acc-role">' + esc(B.t('role_' + a[1])) + '</span><span class="acc-user">' + esc(a[0]) + '</span></button>'; }).join('') + '</div></details></div></form>' + status +
         '<p class="disclaimer small pilot">' + L('Pilote : données synthétiques uniquement. Ne saisissez pas de données réelles de patients.', 'Pilot: synthetic data only. Do not enter real patient data.') + '</p>';
     } else if (checking) {
       html += '<p class="muted">' + L('Recherche du serveur…', 'Looking for the server…') + '</p>';
@@ -204,6 +220,7 @@
       '<button class="big cta" id="go-public"><span>' + L('Faire un signalement', 'Make a report') + '</span>' + IC.arrow + '</button></div></section></div>';
     v.innerHTML = '<canvas class="particles" aria-hidden="true"></canvas>' + html;
     particles(B.$('canvas.particles', v));
+    fitLogin(); setTimeout(fitLogin, 0); if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitLogin);
     if (B.drawVirusScene) B.drawVirusScene(B.$('canvas.pub-art', v), B.$('.signin-public', v));
     B.passwordEyes(v);
     var msg = function (text, kind) { B.$('#authmsg', v).innerHTML = '<p class="' + (kind === 'ok' ? 'card ok' : 'flag') + '">' + esc(text) + '</p>'; };
