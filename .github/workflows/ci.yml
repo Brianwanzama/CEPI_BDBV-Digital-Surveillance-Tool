@@ -38,6 +38,7 @@ jobs:
       - name: Unit tests (scoring, voice extraction, Kiswahili coverage)
         run: |
           node tests/scoring.test.js
+          node tests/version.test.js
           node tests/voice.test.js
           node tests/i18n.test.js
 

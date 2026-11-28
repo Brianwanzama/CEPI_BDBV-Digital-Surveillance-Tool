@@ -202,7 +202,7 @@
     'Died before sampling': 'Alifariki kabla ya kuchukuliwa sampuli', 'Routine care': 'Huduma ya kawaida', 'Transfer to treatment centre': 'Uhamisho kwenda kituo cha matibabu', 'Bulk verification': 'Uthibitisho wa pamoja', 'Attachment:': 'Kiambatisho:',
     'BDBV HIGH-RISK ALERT. Record ': 'TAHADHARI YA HATARI KUBWA BDBV. Faili ', '. Open the app for details. Reply OK to acknowledge.': '. Fungua programu kwa maelezo. Jibu OK kuthibitisha kupokea.',
     // sign-in
-    'Restricted access': 'Ufikiaji wenye vikwazo', 'Sign in': 'Ingia', 'Language': 'Lugha', 'Looking for the server…': 'Inatafuta seva…', 'Username': 'Jina la mtumiaji', 'Password': 'Nenosiri',
+    'Restricted access': 'Ufikiaji wenye vikwazo', 'Sign in': 'Ingia', 'Version': 'Toleo', 'Language': 'Lugha', 'Looking for the server…': 'Inatafuta seva…', 'Username': 'Jina la mtumiaji', 'Password': 'Nenosiri',
     'Pilot: synthetic data only. Do not enter real patient data.': 'Majaribio: data ya kubuni tu. Usiingize data halisi za wagonjwa.',
     'Demonstration mode: no server is connected. Choose a demonstration account. In the deployed system each person signs in with their own password.': 'Hali ya majaribio: hakuna seva iliyounganishwa. Chagua akaunti ya majaribio. Katika mfumo halisi kila mtu anaingia kwa nenosiri lake mwenyewe.',
     'No account needed': 'Hakuna akaunti inayohitajika', 'An unexplained death, several sick people in one family, a risky burial? Anyone can report it, anonymously if you wish.': 'Kifo kisichoelezeka, wagonjwa kadhaa katika familia moja, mazishi ya hatari? Mtu yeyote anaweza kuripoti, bila kujitambulisha ukipenda.',

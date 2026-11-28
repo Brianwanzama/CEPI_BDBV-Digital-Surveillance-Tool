@@ -252,7 +252,7 @@
     document.documentElement.lang = st.lang;
     applyGeoLang();
     $('#lang').value = st.lang;
-    if ($('#foot')) $('#foot').textContent = t('footer');
+    if ($('#foot')) $('#foot').textContent = t('footer') + (window.BDBV_BUILD ? ' · ' + L('Version', 'Version') + ' ' + window.BDBV_BUILD.replace('bdbv-proto-', '') : '');
     $('#title').textContent = t('app_title');
     $('#subtitle').textContent = t('app_sub');
     $('#banner').textContent = (st.auth && st.auth.mode === 'server') || (window.BDBV.server && window.BDBV.server.deployed) ? L('Serveur pilote : données synthétiques uniquement. Ne saisissez pas de données réelles de patients.', 'Pilot server: synthetic data only. Do not enter real patient data.') : t('proto_banner');

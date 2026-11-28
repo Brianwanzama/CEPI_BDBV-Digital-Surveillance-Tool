@@ -30,6 +30,9 @@ const jwt = require('jsonwebtoken');
 const { secret } = require('./auth');
 
 const DATA_MODE = 'synthetic';
+// Build name of the app files (the offline cache name in prototype/sw.js), sent in config.js so an
+// out-of-date phone can tell that it must reload.
+const APP_BUILD = (() => { try { const m = /var CACHE = '([^']+)'/.exec(require('fs').readFileSync(path.join(__dirname, '..', '..', 'prototype', 'sw.js'), 'utf8')); return m ? m[1] : null; } catch (e) { return null; } })();
 
 function rateLimiter(limit, windowMs) {
   const hits = new Map();
@@ -413,12 +416,14 @@ function createApp(pool, opts = {}) {
   // to demonstration accounts (it waits for the server instead).
   app.get('/config.js', (req, res) => {
     res.set('Content-Type', 'application/javascript; charset=utf-8').set('Cache-Control', 'no-cache');
-    res.send('window.BDBV_CONFIG = ' + JSON.stringify({ apiUrl: '', server: true }) + ';\n');
+    res.send('window.BDBV_CONFIG = ' + JSON.stringify({ apiUrl: '', server: true, build: APP_BUILD }) + ';\n');
   });
   if (opts.serveApp !== false && process.env.SERVE_APP !== 'false') {
     // The service worker and the page must never be cached by the browser, so updates reach users at once.
-    app.use(express.static(path.join(__dirname, '..', '..', 'prototype'), { index: 'index.html', maxAge: '5m',
-      setHeaders: (res, file) => { if (/(sw\.js|index\.html)$/.test(file)) res.setHeader('Cache-Control', 'no-cache'); } }));
+    // The app's own files are re-checked with the server on every load (a quick "not modified" when
+    // unchanged), so a new deployment reaches phones at once; only libraries, fonts and images are kept.
+    app.use(express.static(path.join(__dirname, '..', '..', 'prototype'), { index: 'index.html',
+      setHeaders: (res, file) => { res.setHeader('Cache-Control', /[\\/](vendor|assets)[\\/]/.test(file) ? 'public, max-age=86400' : 'no-cache'); } }));
   }
   app.use('/api', (req, res) => res.status(404).json({ error: 'not_found' }));
   // eslint-disable-next-line no-unused-vars
