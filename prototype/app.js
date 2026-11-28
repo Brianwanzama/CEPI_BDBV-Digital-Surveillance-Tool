@@ -274,6 +274,7 @@
     if (window.BDBV.renderLive) window.BDBV.renderLive();
     if (opts.chromeOnly) return; // header, tabs and badges only: the open screen is left as it is
     var view = $('#view'), y = window.scrollY;
+    document.body.classList.toggle('at-login', st.tab === 'login');
     st.viewDirty = false; st.pendingRedraw = false;
     (VIEWS[st.tab] || VIEWS.home)(view);
     if (window.BDBV.afterRender) window.BDBV.afterRender();

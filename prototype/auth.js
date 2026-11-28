@@ -127,7 +127,7 @@
     lock: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/><circle cx="12" cy="16" r="1.2"/></svg>',
     eye: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
     eyeOff: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18"/><path d="M10.6 5.1A10.7 10.7 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4.1M6.6 6.6C3.8 8.4 2 12 2 12s3.6 7 10 7c1.6 0 3-.4 4.3-1"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>',
-    signin: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4"/><path d="M10 16l4-4-4-4"/><path d="M14 12H4"/></svg>',
+    signin: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10v4a1 1 0 0 0 1 1h3l6 4V5L7 9H4a1 1 0 0 0-1 1z"/><path d="M16.5 8.5a5 5 0 0 1 0 7"/><path d="M19 6a8.5 8.5 0 0 1 0 12"/></svg>',
     arrow: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="M13 6l6 6-6 6"/></svg>'
   };
   B.ICONS = IC;
@@ -148,27 +148,43 @@
       wrap.appendChild(b);
     });
   };
-  // Filovirus (thread-like, with the typical hooked end) and two faint round virions, drawn with
-  // dashed strokes: the dashes of a wide stroke make the surface spikes.
+  // Reporting panel artwork: three spherical virions with knobbed surface spikes (shaded body,
+  // stalks and knobs), a soft wave behind them. Deterministic, so it draws the same every time.
   function virusArt() {
-    // Filovirus: a long filament ending in a hook, glycoprotein spikes along it, the helical
-    // nucleocapsid inside. Round virions: spikes with knobbed tips (pathLength keeps them aligned).
-    var filo = 'M660 600 C590 540 600 455 540 410 S420 380 395 300 C378 240 410 192 458 196 C503 200 515 246 486 266';
-    var ball = function (cx, cy, r, op) {
-      var c = function (rr, w, dash, extra) { return '<circle cx="' + cx + '" cy="' + cy + '" r="' + rr + '" pathLength="100" fill="none" stroke-width="' + w + '" stroke-dasharray="' + dash + '"' + extra + '/>'; };
-      return '<g opacity="' + op + '">' +
-        c(r + 7, 14, '0.9 3.1', ' stroke="var(--virus-spike)"') +
-        c(r + 15, 6, '0.01 3.99', ' stroke="var(--virus-edge)" stroke-linecap="round" stroke-dashoffset="-0.45"') +
-        '<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" fill="var(--virus-body)" stroke="var(--virus-edge)" stroke-width="2.5"/>' +
-        '<circle cx="' + cx + '" cy="' + cy + '" r="' + (r * 0.66) + '" fill="none" stroke="var(--virus-core)" stroke-width="3" stroke-dasharray="4 5"/>' +
-        '<circle cx="' + (cx - r * 0.3) + '" cy="' + (cy - r * 0.3) + '" r="' + (r * 0.22) + '" fill="#fff" opacity=".45"/></g>';
-    };
-    return '<svg class="pub-art" viewBox="0 0 640 600" aria-hidden="true" focusable="false">' +
-      '<g class="filo" opacity=".95"><path d="' + filo + '" fill="none" stroke="var(--virus-spike)" stroke-width="44" stroke-dasharray="2.2 8"/>' +
-      '<path d="' + filo + '" fill="none" stroke="var(--virus-edge)" stroke-width="30" stroke-linecap="round"/>' +
-      '<path d="' + filo + '" fill="none" stroke="var(--virus-body)" stroke-width="25" stroke-linecap="round"/>' +
-      '<path d="' + filo + '" fill="none" stroke="var(--virus-core)" stroke-width="8" stroke-linecap="round" stroke-dasharray="6 4"/></g>' +
-      ball(520, 120, 50, 0.85) + ball(190, 470, 30, 0.6) + ball(120, 300, 17, 0.4) + '</svg>';
+    var uid = 'vg', P = Math.PI;
+    var defs = '<defs>' +
+      '<radialGradient id="' + uid + 'body" cx="38%" cy="34%" r="70%"><stop offset="0" stop-color="var(--vir-1)"/><stop offset=".55" stop-color="var(--vir-2)"/><stop offset="1" stop-color="var(--vir-3)"/></radialGradient>' +
+      '<radialGradient id="' + uid + 'knob" cx="35%" cy="35%" r="70%"><stop offset="0" stop-color="var(--vir-1)"/><stop offset="1" stop-color="var(--vir-3)"/></radialGradient>' +
+      '<radialGradient id="' + uid + 'glow" cx="50%" cy="50%" r="50%"><stop offset=".55" stop-color="var(--vir-2)" stop-opacity=".22"/><stop offset="1" stop-color="var(--vir-2)" stop-opacity="0"/></radialGradient>' +
+      '<filter id="' + uid + 'soft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="1.6"/></filter></defs>';
+    var rnd = function (k) { var x = Math.sin(k * 12.9898 + 78.233) * 43758.5453; return x - Math.floor(x); };
+    function sphere(cx, cy, r, op, seed, soft) {
+      var n = Math.max(14, Math.round(r / 4.2)), back = '', front = '', tex = '';
+      for (var i = 0; i < n; i++) {
+        var a = i * 2 * P / n + (rnd(seed + i) - .5) * .18, len = 1.32 + (rnd(seed + i * 3) - .5) * .12;
+        var x1 = cx + Math.cos(a) * r * .9, y1 = cy + Math.sin(a) * r * .9, x2 = cx + Math.cos(a) * r * len, y2 = cy + Math.sin(a) * r * len;
+        back += '<line x1="' + x1.toFixed(1) + '" y1="' + y1.toFixed(1) + '" x2="' + x2.toFixed(1) + '" y2="' + y2.toFixed(1) + '" stroke="var(--vir-3)" stroke-width="' + (r * .055).toFixed(1) + '" stroke-linecap="round"/>' +
+          '<circle cx="' + (cx + Math.cos(a) * r * (len + .05)).toFixed(1) + '" cy="' + (cy + Math.sin(a) * r * (len + .05)).toFixed(1) + '" r="' + (r * .1).toFixed(1) + '" fill="url(#' + uid + 'knob)"/>';
+      }
+      // spikes seen face-on on the visible half of the sphere
+      for (var k = 0; k < Math.round(n * .45); k++) {
+        var ang = rnd(seed + 100 + k) * 2 * P, d = Math.sqrt(rnd(seed + 200 + k)) * r * .72, px = cx + Math.cos(ang) * d, py = cy + Math.sin(ang) * d;
+        var sc = 1 - d / r * .45;
+        front += '<line x1="' + px.toFixed(1) + '" y1="' + py.toFixed(1) + '" x2="' + (px + Math.cos(ang) * r * .1 * sc).toFixed(1) + '" y2="' + (py + Math.sin(ang) * r * .1 * sc).toFixed(1) + '" stroke="var(--vir-3)" stroke-width="' + (r * .04).toFixed(1) + '" stroke-linecap="round" opacity=".8"/>' +
+          '<circle cx="' + (px + Math.cos(ang) * r * .13 * sc).toFixed(1) + '" cy="' + (py + Math.sin(ang) * r * .13 * sc).toFixed(1) + '" r="' + (r * .075 * sc).toFixed(1) + '" fill="url(#' + uid + 'knob)"/>';
+      }
+      for (var t = 0; t < Math.round(n * 1.6); t++) {
+        var ta = rnd(seed + 300 + t) * 2 * P, td = Math.sqrt(rnd(seed + 400 + t)) * r * .88;
+        tex += '<circle cx="' + (cx + Math.cos(ta) * td).toFixed(1) + '" cy="' + (cy + Math.sin(ta) * td).toFixed(1) + '" r="' + (r * (.025 + rnd(seed + 500 + t) * .035)).toFixed(1) + '" fill="var(--vir-3)" opacity=".28"/>';
+      }
+      return '<g class="vir-' + seed + '" opacity="' + op + '"' + (soft ? ' filter="url(#' + uid + 'soft)"' : '') + '><circle cx="' + cx + '" cy="' + cy + '" r="' + (r * 1.6) + '" fill="url(#' + uid + 'glow)"/>' + back +
+        '<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" fill="url(#' + uid + 'body)"/>' + tex + front +
+        '<ellipse cx="' + (cx - r * .3) + '" cy="' + (cy - r * .34) + '" rx="' + (r * .32) + '" ry="' + (r * .2) + '" fill="#fff" opacity=".28" transform="rotate(-30 ' + (cx - r * .3) + ' ' + (cy - r * .34) + ')"/></g>';
+    }
+    return '<svg class="pub-art" viewBox="0 0 700 720" preserveAspectRatio="xMaxYMax meet" aria-hidden="true" focusable="false">' + defs +
+      '<path d="M0 560 C150 500 300 640 470 600 S650 520 700 560 V720 H0 Z" fill="#fff" opacity=".35"/>' +
+      '<path d="M0 640 C180 590 330 700 520 660 S660 620 700 640 V720 H0 Z" fill="#fff" opacity=".45"/>' +
+      sphere(606, 22, 40, .6, 7, true) + sphere(290, 578, 46, .6, 19, true) + sphere(560, 498, 100, .92, 31, false) + '</svg>';
   }
 
   B.VIEWS.login = function (v) {
@@ -183,7 +199,7 @@
     var demoNote = !server && !checking && !deployed ? '<p class="note">' + L('Mode démonstration : aucun serveur n\'est connecté, la demande n\'est donc pas envoyée. Sur le système déployé, elle va à l\'administrateur du système.', 'Demonstration mode: no server is connected, so this request is not sent. On the deployed system it goes to the system administrator.') + '</p>' : '';
     var real = server || deployed; // the deployed system: always the password form, never the demonstration
     var status = !deployed ? '' : (checking ? '<p class="connected"><span class="dot"></span> ' + L('Connexion au serveur… (un serveur en veille peut mettre jusqu\'à une minute)', 'Connecting to the server… (a server that was asleep can take up to a minute)') + '</p>'
-      : (server ? '<p class="connected"><span class="dot on"></span> ' + L('Connecté au serveur', 'Connected to the server') + ' · ' + esc(location.host) + '</p>'
+      : (server ? '<p class="connected sr"><span class="dot on"></span> ' + L('Connecté au serveur', 'Connected to the server') + ' · ' + esc(location.host) + '</p>'
         : '<p class="connected"><span class="dot off"></span> ' + L('Le serveur ne répond pas pour l\'instant.', 'The server is not answering yet.') + ' <button type="button" class="linkbtn" id="srv-retry">' + L('Réessayer', 'Try again') + '</button></p>'));
     if (mode === 'request' || mode === 'forgot') {
       html += '';
@@ -208,7 +224,7 @@
         field(L('Identifiant', 'Username'), '<input id="login-user" autocomplete="username" autocapitalize="none" required placeholder="' + L('Saisissez votre identifiant', 'Enter your username') + '">', IC.user) +
         field(L('Mot de passe', 'Password'), '<input id="login-pass" type="password" autocomplete="current-password" required placeholder="' + L('Saisissez votre mot de passe', 'Enter your password') + '">', IC.lock) +
         '<button class="primary block" type="submit">' + IC.signin + '<span>' + L('Se connecter', 'Sign in') + '</span></button>' +
-        '<button type="button" class="linkbtn" data-mode="forgot">' + L('Mot de passe oublié ?', 'Forgot password?') + '</button></form>' + status +
+        '<div class="formlinks"><button type="button" class="linkbtn" data-mode="forgot">' + L('Mot de passe oublié ?', 'Forgot password?') + '</button></div></form>' + status +
         '<details class="rolepick"' + (B.$('#login-user') && B.$('#login-user').value ? ' open' : '') + '><summary>' + L('Choisir votre fonction (remplit l\'identifiant)', 'Choose your role (fills in the username)') + '</summary>' +
         '<div class="accounts">' + DEMO.map(function (a) { return '<button type="button" class="account" data-pick="' + a[0] + '"><span class="acc-role">' + esc(B.t('role_' + a[1])) + '</span><span class="acc-user">' + esc(a[0]) + '</span></button>'; }).join('') + '</div></details>' +
         '<p class="disclaimer small pilot">' + L('Pilote : données synthétiques uniquement. Ne saisissez pas de données réelles de patients.', 'Pilot: synthetic data only. Do not enter real patient data.') + '</p>';
