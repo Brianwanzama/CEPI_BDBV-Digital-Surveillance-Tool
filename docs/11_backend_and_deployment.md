@@ -111,7 +111,9 @@ The free tier sleeps when idle, and Render's free databases expire after a perio
 | `TOKEN_TTL` | no | Token lifetime, default `12h` |
 | `ANTHROPIC_API_KEY` | no | Key for the AI suggestions (Anthropic API). Without it AI is unavailable. With it, AI is on for the testing phase; the system administrator can switch it off in Configuration. Add it as a secret in the host's settings; never commit it (steps in §11.5e) |
 | `AI_MODEL` | no | Model for the AI suggestions, default `claude-opus-5-5` |
-| `AI_PROVIDER` | no | `mock` only for tests (predictable suggestions without calling any service) |
+| `AI_PROVIDER` | no | `gemini` to use Google Gemini, `anthropic` for Claude, `mock` only for tests. Without it, an Anthropic key is used if present, otherwise a Gemini key |
+| `GEMINI_API_KEY` | no | Key for Google Gemini (from Google AI Studio). Secret: add it in the host's settings, never commit it |
+| `GEMINI_MODEL` | no | Gemini model, default `gemini-flash-latest` (Google's alias for its current Flash model) |
 | `RESET_DEMO_PASSWORDS` | no | `true` for one start: sets every demo account's password to `SEED_USER_PASSWORD` (8+ characters), logged in the audit log. Set it back to `false` afterwards |
 
 ### If the site does not open or sign-in fails (Render)
@@ -156,14 +158,34 @@ Each save is sent to the server within about a second, and every signed-in scree
 
 ## 11.5e Setting up the AI on the server (Render)
 
-1. **Get a key.** Sign in at console.anthropic.com with an account for the project (an organisation account is better than a personal one). Add a payment method or credits under *Billing*, and set a monthly spending limit under *Limits*. Under *API keys*, create a key named for example `bdbv-render`. Copy it once; it is not shown again.
-2. **Give it to the server only.** In Render: the `bdbv-api` service > *Environment* > *Add environment variable*: name `ANTHROPIC_API_KEY`, value the key. Save. Never put the key in the repository, in a chat or in a message.
-3. **Optional:** `AI_MODEL` to use another model (default `claude-opus-5-5`; a smaller model costs less). Leave `AI_PROVIDER` unset (`mock` is for tests only).
-4. **Redeploy.** Saving the variable redeploys the service; if not, *Manual Deploy > Deploy latest commit*.
-5. **Check.** Sign in as `sysadmin` > Configuration > *AI support and security*: it should read "AI service configured on the server (model …): active". The switch there turns AI off and on for everyone without touching the key.
+The server can use **Google Gemini** (in use for the testing phase, free tier) or **Anthropic Claude** (paid). Only one is used at a time; `AI_PROVIDER` chooses.
+
+**Rule for Google's free tier.** Under Google's terms, what is sent on the free tier may be used to improve Google's products and read by human reviewers, and Google asks that no sensitive or personal information is sent. The system removes names and phone numbers before sending, and the pilot holds synthetic data only, so the free tier is acceptable now. Before any real data: a paid tier (Gemini paid or Claude) and the Ministry's data agreement.
+
+### Google Gemini (free tier)
+
+1. **Get a key.** Go to aistudio.google.com and sign in with a Google account for the project (not a personal one if possible). Accept the terms. Choose *Get API key* > *Create API key*; let it create a new Google Cloud project, named for example `bdbv-pilot`. Copy the key.
+2. **Give it to the server only.** In Render: the `bdbv-api` service > *Environment* > *Add environment variable*:
+   - `AI_PROVIDER` = `gemini`
+   - `GEMINI_API_KEY` = the key
+
+   Save. Never put the key in the repository, in a chat or in a message.
+3. **Optional:** `GEMINI_MODEL` for another Gemini model (default `gemini-flash-latest`). The free tier allows a limited number of requests per minute and per day, set by Google for each model; the current numbers are in AI Studio (*Rate limits*).
+4. **Redeploy.** Saving the variables redeploys the service; if not, *Manual Deploy > Deploy latest commit*.
+5. **Check.** Sign in as `sysadmin` > Configuration > *AI support and security*: it should read "AI service configured on the server (Google Gemini, model gemini-flash-latest): active". The switch there turns AI off and on for everyone without touching the key.
 6. **Try it.** As `surveillance`: Verification > *AI: analyse new reports and rumours*, then open an alert and look for the "AI suggestion" box. As `zone.aru` or `admin.ph`: Home > AI situation brief > Refresh. As `labmgr`: open a sample with a result > *AI check*.
 
-If a step shows an error, the server log (Render > *Logs*) shows why: a wrong key gives `authentication_error`, no credit gives a billing error. To stop all AI at once, switch it off in Configuration or delete the variable in Render. To replace a key, create a new one, update the variable, then delete the old key in the console.
+What an error means (shown on the screen, details in Render > *Logs*, lines starting `Gemini:`): `not_authorised` the key is wrong or was deleted; `rate_limited` the free quota for the minute or the day is used up (wait, or move to the paid tier); `model_not_found` the model name in `GEMINI_MODEL` does not exist; `refused` Google's safety filter blocked the text.
+
+To move to Gemini's paid tier later: in AI Studio, set up billing for the same project; the key and settings stay the same.
+
+### Anthropic Claude (paid)
+
+1. At console.anthropic.com (may open platform.claude.com): add credit under *Billing*, a monthly cap under *Limits*, then create a key under *API keys*.
+2. In Render: `AI_PROVIDER` = `anthropic` and `ANTHROPIC_API_KEY` = the key. Optional `AI_MODEL` (default `claude-opus-5-5`; `claude-sonnet-5-5` costs less).
+3. Redeploy, check and try as above. A wrong key shows `not_authorised`, no credit a billing error in the log.
+
+To stop all AI at once, switch it off in Configuration or delete the key variable in Render. To replace a key, create a new one, update the variable, then delete the old key.
 
 What is sent: report text with names, phone numbers and contact fields removed, counts for the brief, and pseudonymised sample details for the laboratory check (§11.5d).
 

@@ -1,10 +1,15 @@
 'use strict';
-/* AI support on the server (Claude API): community reports and rumours for surveillance staff,
+/* AI support on the server (Claude API or Google Gemini API): community reports and rumours for surveillance staff,
  * situation briefs from counts, and a check of laboratory results before approval.
  * Instructions, answer formats and what is sent are shared with the app (prototype/ai-prompts.js).
  *
  * Suggestions only: they never change a record, confirm or rule out a case, or close an alert.
- * Available when the server has a provider (ANTHROPIC_API_KEY, or AI_PROVIDER=mock for tests).
+ * Available when the server has a provider:
+ *   AI_PROVIDER=gemini + GEMINI_API_KEY (model GEMINI_MODEL, default gemini-flash-latest; Google's free
+ *     tier is acceptable for synthetic test data only: unpaid traffic may be used by Google and read by reviewers),
+ *   AI_PROVIDER=anthropic or ANTHROPIC_API_KEY (model AI_MODEL, default claude-opus-5-5),
+ *   AI_PROVIDER=mock for tests.
+ * With no AI_PROVIDER, an Anthropic key is used if present, otherwise a Gemini key.
  * For the testing phase it is on as soon as a key is present; the system administrator can switch
  * it off in Configuration (ai_enabled = false). Reporter names and phone numbers are never sent.
  */
@@ -16,9 +21,17 @@ const MODEL = process.env.AI_MODEL || 'claude-opus-5-5';
 const SOURCES = ['rumour', 'reco']; // facility triage alerts are already scored by the triage rules
 
 function provider() {
-  if (process.env.AI_PROVIDER === 'mock') return 'mock';
+  const p = (process.env.AI_PROVIDER || '').toLowerCase();
+  if (p === 'mock') return 'mock';
+  if (p === 'gemini') return process.env.GEMINI_API_KEY ? 'gemini' : null;
+  if (p === 'anthropic') return process.env.ANTHROPIC_API_KEY ? 'anthropic' : null;
   if (process.env.ANTHROPIC_API_KEY) return 'anthropic';
+  if (process.env.GEMINI_API_KEY) return 'gemini';
   return null;
+}
+function model() {
+  const p = provider();
+  return p === 'mock' ? 'mock' : (p === 'gemini' ? (process.env.GEMINI_MODEL || 'gemini-flash-latest') : MODEL);
 }
 function enabled(cfg) { return !!(provider() && !(cfg && cfg.ai_enabled === false)); }
 
@@ -39,6 +52,37 @@ async function callClaude(task, payload, lang) {
   const text = response.content.filter((b) => b.type === 'text').map((b) => b.text).join('');
   return { result: JSON.parse(text), model: response.model };
 }
+// Google Gemini API (REST, no extra library). Structured output with the same JSON schema; if the
+// API refuses the schema, one retry asks for JSON with the schema written into the prompt instead.
+async function callGemini(task, payload, lang, inPrompt) {
+  const base = (process.env.GEMINI_BASE_URL || 'https://generativelanguage.googleapis.com').replace(/\/$/, '');
+  const url = base + '/v1beta/models/' + encodeURIComponent(model()) + ':generateContent';
+  const gen = { responseMimeType: 'application/json', maxOutputTokens: 8192, temperature: 0.2 };
+  if (!inPrompt) gen.responseJsonSchema = SH.TASKS[task].schema;
+  const body = inPrompt
+    ? { contents: [{ role: 'user', parts: [{ text: SH.pagePrompt(task, payload, lang) }] }], generationConfig: gen }
+    : { systemInstruction: { parts: [{ text: SH.TASKS[task].system }] }, contents: [{ role: 'user', parts: [{ text: SH.userMessage(task, payload, lang) }] }], generationConfig: gen };
+  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 90000);
+  let r, b;
+  try {
+    r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': process.env.GEMINI_API_KEY }, body: JSON.stringify(body), signal: ctl.signal });
+    b = await r.json().catch(() => ({}));
+  } catch (e) { throw Object.assign(new Error('network'), { code: e.name === 'AbortError' ? 'timeout' : 'network_error' }); } finally { clearTimeout(timer); }
+  if (!r.ok) {
+    const msg = String((b.error && b.error.message) || '');
+    if (r.status === 400 && !inPrompt && /schema|response_?json_?schema|Unknown name|Invalid JSON payload/i.test(msg) && !/API key/i.test(msg)) return callGemini(task, payload, lang, true);
+    const code = /API key/i.test(msg) || r.status === 401 || r.status === 403 ? 'not_authorised' : r.status === 429 ? 'rate_limited' : r.status === 404 ? 'model_not_found' : 'api_error_' + r.status;
+    throw Object.assign(new Error(msg || code), { code });
+  }
+  if (b.promptFeedback && b.promptFeedback.blockReason) throw Object.assign(new Error('refused'), { code: 'refused' });
+  const c = (b.candidates || [])[0] || {};
+  if (c.finishReason === 'MAX_TOKENS') throw Object.assign(new Error('truncated'), { code: 'truncated' });
+  if (['SAFETY', 'PROHIBITED_CONTENT', 'BLOCKLIST', 'SPII', 'RECITATION'].includes(c.finishReason)) throw Object.assign(new Error('refused'), { code: 'refused' });
+  const text = ((c.content && c.content.parts) || []).filter((p) => !p.thought && typeof p.text === 'string').map((p) => p.text).join('').trim()
+    .replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
+  if (!text) throw Object.assign(new Error('empty'), { code: 'bad_output' });
+  return { result: JSON.parse(text), model: b.modelVersion || model() };
+}
 function errorCode(e) {
   if (e instanceof Anthropic.RateLimitError) return 'rate_limited';
   if (e instanceof Anthropic.AuthenticationError) return 'not_authorised';
@@ -49,10 +93,12 @@ function errorCode(e) {
 // One task, one answer: { status: 'ok', model, ...result } or { status: 'error', error }.
 async function run(task, payload, lang, ctx) {
   try {
-    const out = provider() === 'mock' ? { result: SH.mock(task, payload), model: 'mock' } : await callClaude(task, payload, lang);
+    const p = provider();
+    const out = p === 'mock' ? { result: SH.mock(task, payload), model: 'mock' } : (p === 'gemini' ? await callGemini(task, payload, lang) : await callClaude(task, payload, lang));
     return Object.assign({ status: 'ok', model: out.model, at: new Date().toISOString() }, SH.clean(task, out.result, ctx));
   } catch (e) {
-    return { status: 'error', model: provider() === 'mock' ? 'mock' : MODEL, error: errorCode(e), at: new Date().toISOString() };
+    if (provider() === 'gemini') console.error('Gemini: ' + (e.code || '') + ' ' + e.message);
+    return { status: 'error', model: model(), error: errorCode(e), at: new Date().toISOString() };
   }
 }
 
@@ -120,4 +166,4 @@ function sanitise(v, depth) {
 }
 async function assist(task, payload, lang) { return run(task, sanitise(payload, 0), lang); }
 
-module.exports = { provider, enabled, analyse, schedule, toClient, assist, sanitise, MODEL, SOURCES, describe: SH.describeAlert, scrub: SH.scrub };
+module.exports = { provider, model, enabled, analyse, schedule, toClient, assist, sanitise, MODEL, SOURCES, describe: SH.describeAlert, scrub: SH.scrub };

@@ -405,7 +405,7 @@ function createApp(pool, opts = {}) {
   api.get('/ai/status', auth, wrap(async (req, res) => {
     if (![...AI_ROLES.brief, 'sysadmin'].includes(req.user.role)) return res.status(403).json({ error: 'forbidden' });
     const cfg = await loadConfig();
-    res.json({ provider_configured: !!AI.provider(), enabled: AI.enabled(cfg), switched_off: cfg.ai_enabled === false, model: AI.provider() === 'mock' ? 'mock' : AI.MODEL, tasks: Object.keys(AI_ROLES).filter((t) => AI_ROLES[t].includes(req.user.role)) });
+    res.json({ provider_configured: !!AI.provider(), enabled: AI.enabled(cfg), switched_off: cfg.ai_enabled === false, provider: AI.provider(), model: AI.model(), tasks: Object.keys(AI_ROLES).filter((t) => AI_ROLES[t].includes(req.user.role)) });
   }));
   api.post('/ai/analyse', auth, rateLimiter(+(process.env.AI_RATE_LIMIT || 120), 3600000), wrap(async (req, res) => {
     if (!P.VERIFY.includes(req.user.role)) return res.status(403).json({ error: 'forbidden' });

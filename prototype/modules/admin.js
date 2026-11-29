@@ -162,7 +162,7 @@
     };
     if (B.$('#aistat', v) && B.apiCall && B.st.auth && B.st.auth.mode === 'server') B.apiCall('/ai/status').then(function (s) {
       var el = B.$('#aistat', v); if (!el) return;
-      el.textContent = s.provider_configured ? L('Service d\'IA configuré sur le serveur (modèle ', 'AI service configured on the server (model ') + s.model + ')' + (s.enabled ? L(' : actif.', ': active.') : L(' : désactivé.', ': switched off.'))
+      el.textContent = s.provider_configured ? L('Service d\'IA configuré sur le serveur (', 'AI service configured on the server (') + (s.provider === 'gemini' ? 'Google Gemini, ' : (s.provider === 'anthropic' ? 'Anthropic Claude, ' : '')) + L('modèle ', 'model ') + s.model + ')' + (s.enabled ? L(' : actif.', ': active.') : L(' : désactivé.', ': switched off.')) + (s.provider === 'gemini' ? L(' Avec l\'offre gratuite de Google, données de test uniquement.', ' With Google\'s free tier, test data only.') : '')
         : L('Aucun service d\'IA configuré sur le serveur : l\'interrupteur n\'a pas d\'effet tant que la clé n\'est pas ajoutée par l\'hébergeur.', 'No AI service configured on the server: the switch has no effect until the key is added by whoever runs the server.');
     }).catch(function () {});
     if (B.$('#refsave', v)) B.$('#refsave', v).onclick = function () {

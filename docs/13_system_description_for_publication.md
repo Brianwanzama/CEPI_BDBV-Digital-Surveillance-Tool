@@ -107,7 +107,7 @@ Entries made offline wait on the device. When the server answers again, the sess
 
 ## 13.9 AI support
 
-AI support is optional and switched on only when the server holds an API key. It is labelled as a suggestion wherever it appears, and it changes no record or decision.
+AI support is optional and switched on only when the server holds an API key. During testing it uses Google's Gemini API on its free tier, which is acceptable only because the data are synthetic: on that tier Google may use what is sent to improve its products. It is labelled as a suggestion wherever it appears, and it changes no record or decision.
 
 - **Voice capture at triage.** A spoken or typed note is turned into proposed answers. The health worker checks and accepts each one, and AI-proposed answers are highlighted until confirmed.
 - **Community reports and rumours.** The AI gives a summary, possible duplicates, questions to ask the reporter and a suggested priority. The suggested priority is shown beside the rule-based priority.
@@ -126,7 +126,7 @@ Names, phone numbers and contact fields are removed before anything is sent, and
 | Languages | French, English and Kiswahili. The Kiswahili is a working translation that needs review by Congolese Kiswahili speakers. |
 | Server | Node.js 20, Express 4.21, PostgreSQL (tested on 16), records stored as JSON documents with columns for scope and versioning |
 | Geography | OCHA COD-AB boundaries: 26 provinces and 26 health zones of the pilot list, all matched by name ([boundaries report](boundaries_import_report.md)) |
-| AI | Anthropic Claude API, through the official SDK, on the server only |
+| AI | Google Gemini API (testing phase, free tier, synthetic data only) or Anthropic Claude API, chosen by a server setting and called from the server only |
 | Deployment | One Docker image serving the API and the app. Piloted on Render (free tier) from the project's GitHub repository. |
 | Quality | Automated tests in GitHub Actions on every change |
 

@@ -446,3 +446,44 @@ test('account request keeps the health zone and facility chosen from the lists',
   assert.deepStrictEqual([u.request_zone, u.request_facility, u.request_note], ['Z-aru', 'Z-aru-A1-F', 'HC Aru 1 · Aru']);
   assert.deepStrictEqual([u2.request_zone, u2.request_facility], [null, null], 'only list codes are kept');
 });
+
+test('AI with Google Gemini: request format, schema fallback, quota and key errors; nothing identifying sent', async () => {
+  const http = require('http');
+  const SH = require('../../prototype/ai-prompts.js');
+  const seen = []; let mode = 'ok';
+  const fake = http.createServer((req, res) => {
+    let raw = ''; req.on('data', (c) => { raw += c; }); req.on('end', () => {
+      const body = JSON.parse(raw); seen.push({ url: req.url, key: req.headers['x-goog-api-key'], body });
+      const send = (s, o) => { res.writeHead(s, { 'content-type': 'application/json' }); res.end(JSON.stringify(o)); };
+      if (mode === 'quota') return send(429, { error: { code: 429, message: 'Resource has been exhausted', status: 'RESOURCE_EXHAUSTED' } });
+      if (mode === 'badkey') return send(400, { error: { code: 400, message: 'API key not valid. Please pass a valid API key.', status: 'INVALID_ARGUMENT' } });
+      if (mode === 'noschema' && body.generationConfig.responseJsonSchema) return send(400, { error: { code: 400, message: 'Invalid JSON payload received. Unknown name "responseJsonSchema"', status: 'INVALID_ARGUMENT' } });
+      send(200, { modelVersion: 'gemini-test-001', candidates: [{ finishReason: 'STOP', content: { parts: [{ text: '```json\n' + JSON.stringify(SH.mock('brief', {})) + '\n```' }] } }] });
+    });
+  }).listen(0);
+  const saved = { p: process.env.AI_PROVIDER, k: process.env.GEMINI_API_KEY, u: process.env.GEMINI_BASE_URL };
+  Object.assign(process.env, { AI_PROVIDER: 'gemini', GEMINI_API_KEY: 'test-key', GEMINI_BASE_URL: 'http://127.0.0.1:' + fake.address().port });
+  try {
+    const AI = require('../src/ai');
+    assert.deepStrictEqual([AI.provider(), AI.model()], ['gemini', 'gemini-flash-latest']);
+    const payload = { role: 'zone_officer', counts: { alerts: 3 }, contact_name: 'Amani K', note: 'call +243 81 234 5678' };
+    const ok = await AI.assist('brief', payload, 'fr');
+    assert.strictEqual(ok.status, 'ok', JSON.stringify(ok)); assert.strictEqual(ok.model, 'gemini-test-001');
+    const req1 = seen[0];
+    assert.match(req1.url, /\/v1beta\/models\/gemini-flash-latest:generateContent$/);
+    assert.strictEqual(req1.key, 'test-key');
+    assert.ok(req1.body.systemInstruction && req1.body.generationConfig.responseJsonSchema && req1.body.generationConfig.responseMimeType === 'application/json');
+    const sent = JSON.stringify(req1.body);
+    assert.ok(!/Amani|234 5678/.test(sent) && /French/.test(sent), 'names and numbers removed; language asked');
+    mode = 'noschema'; seen.length = 0;
+    assert.strictEqual((await AI.assist('brief', payload, 'en')).status, 'ok');
+    assert.ok(seen.length === 2 && !seen[1].body.generationConfig.responseJsonSchema && /JSON schema/.test(seen[1].body.contents[0].parts[0].text), 'retried with the schema in the prompt');
+    mode = 'quota'; assert.strictEqual((await AI.assist('brief', payload, 'en')).error, 'rate_limited');
+    mode = 'badkey'; assert.strictEqual((await AI.assist('brief', payload, 'en')).error, 'not_authorised');
+    const st = await call('GET', '/ai/status', null, T['sysadmin']);
+    assert.deepStrictEqual([st.body.provider, st.body.model, st.body.provider_configured], ['gemini', 'gemini-flash-latest', true]);
+  } finally {
+    fake.close();
+    ['AI_PROVIDER', 'GEMINI_API_KEY', 'GEMINI_BASE_URL'].forEach((k, i) => { const v = [saved.p, saved.k, saved.u][i]; if (v === undefined) delete process.env[k]; else process.env[k] = v; });
+  }
+});

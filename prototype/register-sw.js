@@ -2,7 +2,7 @@
 // When a new version is deployed: the page reloads once when the new offline cache takes over, and
 // if this phone is still running an older build than the server's (window.BDBV_CONFIG.build, sent
 // fresh by the server with every load), its caches are cleared and the page reloads once.
-var BUILD = 'bdbv-proto-v16';
+var BUILD = 'bdbv-proto-v17';
 window.BDBV_BUILD = BUILD;
 if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
   var hadController = !!navigator.serviceWorker.controller, reloaded = false;
