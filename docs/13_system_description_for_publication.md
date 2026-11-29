@@ -2,6 +2,8 @@
 
 This document describes the system in the form a methods section needs: what it is for, how it was designed, what data it collects, how the risk score and the alert workflow work, how access and privacy are handled, how it works without a network, and what has and has not been tested. It summarises the detailed documents (01 to 12) and points to them for each part. Text in square brackets marks information only the project team can supply.
 
+A Word version, with a reference list and the full scoring table, is `docs/BDBV_system_description_for_publication.docx` (rebuilt with `node tools/build_publication_docx.js docs/BDBV_system_description_for_publication.docx`).
+
 It describes the system as it stands in November 2026 (build v15), on synthetic data. Nothing here reports field results. The system has not yet been used with patients.
 
 ## 13.1 Purpose and setting
