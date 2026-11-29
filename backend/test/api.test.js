@@ -435,3 +435,14 @@ test('erasing all records: system administrator only, with password and confirma
   const c = await call('PUT', '/config', { offline_days: 500 }, T['sysadmin']);
   assert.strictEqual(c.body.offline_days, 90);
 });
+
+test('account request keeps the health zone and facility chosen from the lists', async () => {
+  const r = await call('POST', '/auth/signup', { username: 'req.place', password: 'Request-pass-2026', name: 'Req Place', contact: '+243 81 000 0001', role: 'soignant', workplace: 'HC Aru 1 · Aru', zone: 'Z-aru', facility: 'Z-aru-A1-F' });
+  assert.strictEqual(r.status, 201);
+  const bad = await call('POST', '/auth/signup', { username: 'req.place2', password: 'Request-pass-2026', name: 'Req Place', contact: '+243 81 000 0001', role: 'reco', zone: "Z-aru'; drop", facility: '' });
+  assert.strictEqual(bad.status, 201);
+  const users = (await call('GET', '/admin/users', null, T['sysadmin'])).body.users;
+  const u = users.find((x) => x.username === 'req.place'), u2 = users.find((x) => x.username === 'req.place2');
+  assert.deepStrictEqual([u.request_zone, u.request_facility, u.request_note], ['Z-aru', 'Z-aru-A1-F', 'HC Aru 1 · Aru']);
+  assert.deepStrictEqual([u2.request_zone, u2.request_facility], [null, null], 'only list codes are kept');
+});

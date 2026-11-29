@@ -28,15 +28,15 @@
     box.innerHTML = head + '<p class="muted">' + L('Chargement…', 'Loading…') + '</p>';
     B.apiCall('/admin/users').then(function (d) {
       var G = B.G, pend = d.users.filter(function (u) { return u.status === 'pending'; }), others = d.users.filter(function (u) { return u.status !== 'pending'; });
-      var facOpts = G.facilities.map(function (f) { return '<option value="' + f.id + '">' + esc(f.name) + '</option>'; }).join('');
-      var zoneOpts = G.zones.filter(function (z) { return z.supplied; }).map(function (z) { return '<option value="' + z.id + '">' + esc(z.name) + '</option>'; }).join('');
+      var facOpts = function (sel) { return G.facilities.map(function (f) { return '<option value="' + f.id + '"' + (f.id === sel ? ' selected' : '') + '>' + esc(f.name) + '</option>'; }).join(''); };
+      var zoneOpts = function (sel) { return G.zones.filter(function (z) { return z.supplied; }).map(function (z) { return '<option value="' + z.id + '"' + (z.id === sel ? ' selected' : '') + '>' + esc(z.name) + '</option>'; }).join(''); };
       var roleOpts = function (sel) { return d.roles.map(function (r) { return '<option value="' + r + '"' + (r === sel ? ' selected' : '') + '>' + esc(B.t('role_' + r)) + '</option>'; }).join(''); };
       var html = head + '<p class="muted small">' + L('Les demandes de compte et de réinitialisation arrivent ici. Vérifiez l\'identité de la personne (téléphone, responsable) avant d\'approuver ou de remettre un mot de passe temporaire. Toutes les actions sont journalisées.', 'Account and password-reset requests arrive here. Check who the person is (phone, supervisor) before approving or giving a temporary password. Every action is logged.') + '</p>';
       html += '<h4>' + L('Demandes de compte', 'Account requests') + ' (' + pend.length + ')</h4>';
       html += pend.length ? '<div class="scroll"><table class="tbl small"><tr><th>' + L('Personne', 'Person') + '</th><th>' + L('Contact', 'Contact') + '</th><th>' + L('Structure indiquée', 'Workplace stated') + '</th><th>' + L('Fonction', 'Role') + '</th><th>' + L('FOSA / zone', 'Facility / zone') + '</th><th></th></tr>' +
         pend.map(function (u) {
           return '<tr data-u="' + esc(u.username) + '"><td><b>' + esc(u.display_name) + '</b><br><code>' + esc(u.username) + '</code><br><span class="muted">' + B.fmtDT(u.created_at) + '</span></td><td>' + esc(u.contact || '') + '</td><td>' + esc(u.request_note || '') + '</td><td><select data-f="role">' + roleOpts(u.role) + '</select></td>' +
-            '<td><select data-f="facility"><option value="">' + L('- FOSA -', '- facility -') + '</option>' + facOpts + '</select><br><select data-f="zone"><option value="">' + L('- zone -', '- zone -') + '</option>' + zoneOpts + '</select></td>' +
+            '<td><select data-f="facility"><option value="">' + L('- FOSA -', '- facility -') + '</option>' + facOpts(u.request_facility) + '</select><br><select data-f="zone"><option value="">' + L('- zone -', '- zone -') + '</option>' + zoneOpts(u.request_zone) + '</select></td>' +
             '<td><button class="sm primary" data-act="approve">' + L('Approuver', 'Approve') + '</button> <button class="sm ghost" data-act="reject">' + L('Refuser', 'Reject') + '</button></td></tr>';
         }).join('') + '</table></div>' : '<p class="muted">' + L('Aucune demande en attente.', 'No pending requests.') + '</p>';
       html += '<h4>' + L('Mots de passe oubliés', 'Forgotten passwords') + ' (' + d.resets.length + ')</h4>';

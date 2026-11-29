@@ -170,6 +170,44 @@
   if (typeof window.addEventListener === 'function') window.addEventListener('resize', function () { clearTimeout(fitTimer); fitTimer = setTimeout(fitLogin, 120); });
   B.fitLogin = fitLogin;
 
+  // Account request: the workplace is chosen from the lists (health zone, then its facilities).
+  var FAC_ROLES = ['soignant', 'clinician', 'facility_head'], ZONE_ROLES = ['zone_officer', 'reco'];
+  function zoneOptions() {
+    var G = B.G, zs = G.zones.filter(function (z) { return z.supplied !== false; }).slice().sort(function (a, b) { return a.name.localeCompare(b.name); });
+    return '<option value="">-</option>' + zs.map(function (z) { var pr = B.byId(G.provinces, z.province); return '<option value="' + esc(z.id) + '">' + esc(z.name) + (pr ? ' (' + esc(pr.name) + ')' : '') + '</option>'; }).join('') +
+      '<option value="_national">' + L('Niveau provincial ou national (pas une seule zone)', 'Provincial or national level (not one zone)') + '</option>';
+  }
+  function facilityOptions(zone) {
+    var G = B.G;
+    var list = G.facilities.filter(function (f) { var a = B.byId(G.areas, f.area); return a && a.zone === zone; }).sort(function (a, b) { return a.name.localeCompare(b.name); });
+    return '<option value="">-</option>' + list.map(function (f) { return '<option value="' + esc(f.id) + '">' + esc(f.name) + '</option>'; }).join('') +
+      '<option value="_none">' + L('Pas rattaché à une formation sanitaire (zone, province)', 'Not attached to one facility (zone or province level)') + '</option>' +
+      '<option value="_other">' + L('Ma formation sanitaire n\'est pas dans la liste', 'My facility is not in the list') + '</option>';
+  }
+  function bindRequestPlace(v) {
+    var z = B.$('#rq-zone', v), f = B.$('#rq-fac', v), wl = B.$('#rq-work-l', v);
+    if (!z || !f) return;
+    var other = function () { wl.hidden = f.value !== '_other'; B.$('#rq-work', v).required = f.value === '_other'; };
+    z.onchange = function () {
+      var nat = z.value === '_national';
+      f.disabled = !z.value || nat;
+      f.innerHTML = !z.value ? '<option value="">' + L('- choisissez d\'abord la zone -', '- choose the zone first -') + '</option>' : (nat ? '<option value="_none">' + L('Pas de formation sanitaire', 'No facility') + '</option>' : facilityOptions(z.value));
+      if (nat) f.value = '_none';
+      other();
+    };
+    f.onchange = other;
+  }
+  function requestPlace(v, role) {
+    var z = B.$('#rq-zone', v).value, f = B.$('#rq-fac', v).value, other = B.$('#rq-work', v).value.trim();
+    if (!z) return { error: L('Choisissez votre zone de santé.', 'Choose your health zone.') };
+    if (ZONE_ROLES.indexOf(role) >= 0 && z === '_national') return { error: L('Cette fonction travaille dans une zone de santé : choisissez-la.', 'This role works in one health zone: choose it.') };
+    if (FAC_ROLES.indexOf(role) >= 0 && (!f || f === '_none')) return { error: L('Cette fonction travaille dans une formation sanitaire : choisissez-la, ou « n\'est pas dans la liste ».', 'This role works in a health facility: choose it, or "not in the list".') };
+    if (f === '_other' && other.length < 3) return { error: L('Écrivez le nom de votre formation sanitaire.', 'Write the name of your facility.') };
+    var G = B.G, zn = z === '_national' ? L('niveau provincial ou national', 'provincial or national level') : B.nm(G.zones, z);
+    var fn = f === '_other' ? other + L(' (pas dans la liste)', ' (not in the list)') : (f && f !== '_none' ? B.nm(G.facilities, f) : '');
+    return { zone: z === '_national' ? '' : z, facility: f && f.charAt(0) !== '_' ? f : '', workplace: (fn ? fn + ' · ' : '') + zn };
+  }
+
   B.VIEWS.login = function (v) {
     var srv = B.server || {}, checking = srv.checking, server = srv.available, deployed = !!srv.deployed;
     var langs = [['en', 'English'], ['fr', 'Français'], ['sw', 'Kiswahili']];
@@ -191,7 +229,9 @@
         '<label>' + L('Nom complet', 'Full name') + '<input id="rq-name" autocomplete="name" required maxlength="80"></label>' +
         '<label>' + L('Téléphone ou e-mail', 'Phone or e-mail') + '<input id="rq-contact" autocomplete="tel" required maxlength="120"></label>' +
         '<label>' + L('Fonction demandée', 'Role requested') + '<select id="rq-role" required><option value="">-</option>' + REQ_ROLES.map(function (r) { return '<option value="' + r + '">' + esc(B.t('role_' + r)) + '</option>'; }).join('') + '</select></label>' +
-        '<label>' + L('Structure / zone de santé', 'Workplace / health zone') + '<input id="rq-work" maxlength="300" placeholder="' + L('ex. CS Aru 1, ZS Aru', 'e.g. HC Aru 1, HZ Aru') + '"></label>' +
+        '<label>' + L('Zone de santé', 'Health zone') + '<select id="rq-zone" required>' + zoneOptions() + '</select></label>' +
+        '<label>' + L('Formation sanitaire (lieu de travail)', 'Health facility (workplace)') + '<select id="rq-fac" disabled><option value="">' + L('- choisissez d\'abord la zone -', '- choose the zone first -') + '</option></select></label>' +
+        '<label id="rq-work-l" hidden>' + L('Nom de votre structure', 'Name of your workplace') + '<input id="rq-work" maxlength="200" placeholder="' + L('ex. CS Mont Awa', 'e.g. HC Mont Awa') + '"></label>' +
         '<label>' + L('Identifiant souhaité', 'Username') + '<input id="rq-user" autocomplete="username" autocapitalize="none" required pattern="[a-z0-9._\\-]{3,32}" maxlength="32"></label>' +
         '<label>' + L('Mot de passe (10 caractères ou plus, lettres et chiffres)', 'Password (10+ characters, letters and digits)') + '<input id="rq-pass" type="password" autocomplete="new-password" required minlength="10"></label>' +
         '<label>' + L('Confirmer le mot de passe', 'Confirm password') + '<input id="rq-pass2" type="password" autocomplete="new-password" required minlength="10"></label>' +
@@ -249,13 +289,16 @@
       };
     }
     var rf = B.$('#reqform', v);
+    if (rf) bindRequestPlace(v);
     if (rf) rf.onsubmit = function (e) {
       e.preventDefault();
+      var place = requestPlace(v, B.$('#rq-role', v).value);
+      if (place.error) return msg(place.error);
       if (B.$('#rq-pass', v).value !== B.$('#rq-pass2', v).value) return msg(B.authError('mismatch'));
       if (!server && !deployed) return msg(L('Mode démonstration : demande non envoyée (aucun serveur).', 'Demonstration mode: request not sent (no server).'));
       var btn = rf.querySelector('button[type=submit]'); btn.disabled = true;
-      B.serverSignup({ name: B.$('#rq-name', v).value, contact: B.$('#rq-contact', v).value, role: B.$('#rq-role', v).value, workplace: B.$('#rq-work', v).value, username: B.$('#rq-user', v).value.trim().toLowerCase(), password: B.$('#rq-pass', v).value })
-        .then(function () { rf.reset(); btn.disabled = false; msg(L('Demande envoyée. L\'administrateur du système va l\'examiner ; vous pourrez vous connecter après approbation.', 'Request sent. The system administrator will review it; you can sign in once it is approved.'), 'ok'); })
+      B.serverSignup({ name: B.$('#rq-name', v).value, contact: B.$('#rq-contact', v).value, role: B.$('#rq-role', v).value, workplace: place.workplace, zone: place.zone, facility: place.facility, username: B.$('#rq-user', v).value.trim().toLowerCase(), password: B.$('#rq-pass', v).value })
+        .then(function () { rf.reset(); B.$('#rq-zone', v).onchange(); btn.disabled = false; msg(L('Demande envoyée. L\'administrateur du système va l\'examiner ; vous pourrez vous connecter après approbation.', 'Request sent. The system administrator will review it; you can sign in once it is approved.'), 'ok'); })
         .catch(function (err) { btn.disabled = false; msg(B.authError(err)); });
     };
     var ff = B.$('#fgform', v);

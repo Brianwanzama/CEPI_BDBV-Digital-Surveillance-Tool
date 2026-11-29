@@ -98,9 +98,11 @@ function createApp(pool, opts = {}) {
     if (name.length < 2) return res.status(400).json({ error: 'name_required' });
     if (contact.length < 5) return res.status(400).json({ error: 'contact_required' });
     if (!REQUESTABLE.includes(role)) return res.status(400).json({ error: 'invalid_role' });
+    const code = (x) => { const c = txt(x, 64); return /^[A-Za-z0-9._-]{1,64}$/.test(c) ? c : null; };
+    const reqZone = code(b.zone), reqFacility = code(b.facility);
     const pp = passwordProblem(b.password, username); if (pp) return res.status(400).json({ error: pp });
-    const r = await pool.query("INSERT INTO users (username, password_hash, role, display_name, active, status, contact, request_note) VALUES ($1,$2,$3,$4,false,'pending',$5,$6) ON CONFLICT (username) DO NOTHING RETURNING id",
-      [username, await hash(String(b.password)), role, name, contact, note]);
+    const r = await pool.query("INSERT INTO users (username, password_hash, role, display_name, active, status, contact, request_note, request_zone, request_facility) VALUES ($1,$2,$3,$4,false,'pending',$5,$6,$7,$8) ON CONFLICT (username) DO NOTHING RETURNING id",
+      [username, await hash(String(b.password)), role, name, contact, note, reqZone, reqFacility]);
     if (!r.rows.length) return res.status(409).json({ error: 'username_taken' });
     await audit({ ip: req.ip }, 'account_request', 'user', username, role + (note ? ' · ' + note : ''));
     res.status(201).json({ status: 'pending' });
@@ -126,7 +128,7 @@ function createApp(pool, opts = {}) {
   // ---- User administration (system administrator) ----
   const adminOnly = (req, res, next) => (req.user.role === 'sysadmin' ? next() : res.status(403).json({ error: 'forbidden' }));
   api.get('/admin/users', auth, adminOnly, wrap(async (req, res) => {
-    const users = (await pool.query('SELECT username, role, display_name, facility, zone, active, status, contact, request_note, must_change_password, created_at FROM users ORDER BY (status = \'pending\') DESC, created_at DESC')).rows;
+    const users = (await pool.query('SELECT username, role, display_name, facility, zone, active, status, contact, request_note, request_zone, request_facility, must_change_password, created_at FROM users ORDER BY (status = \'pending\') DESC, created_at DESC')).rows;
     const resets = (await pool.query('SELECT id, username, contact, requested_at FROM password_reset_requests WHERE handled_at IS NULL ORDER BY requested_at DESC LIMIT 200')).rows;
     res.json({ users, resets, roles: P.ROLES });
   }));

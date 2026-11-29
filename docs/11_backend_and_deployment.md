@@ -109,7 +109,7 @@ The free tier sleeps when idle, and Render's free databases expire after a perio
 | `TRUST_PROXY` | no | `true` behind a reverse proxy / platform load balancer |
 | `PORT` | no | Default 8080 |
 | `TOKEN_TTL` | no | Token lifetime, default `12h` |
-| `ANTHROPIC_API_KEY` | no | Key for the AI suggestions (Anthropic API). Without it AI is unavailable. Even with it, AI stays off until the system administrator switches it on in Configuration. Add it as a secret in the host's settings; never commit it |
+| `ANTHROPIC_API_KEY` | no | Key for the AI suggestions (Anthropic API). Without it AI is unavailable. With it, AI is on for the testing phase; the system administrator can switch it off in Configuration. Add it as a secret in the host's settings; never commit it (steps in §11.5e) |
 | `AI_MODEL` | no | Model for the AI suggestions, default `claude-opus-5-5` |
 | `AI_PROVIDER` | no | `mock` only for tests (predictable suggestions without calling any service) |
 | `RESET_DEMO_PASSWORDS` | no | `true` for one start: sets every demo account's password to `SEED_USER_PASSWORD` (8+ characters), logged in the audit log. Set it back to `false` afterwards |
@@ -127,6 +127,7 @@ The free tier sleeps when idle, and Render's free databases expire after a perio
 The sign-in screen has two tabs, **Sign in** and **Request an account**, and a **Forgot password?** link.
 
 - **Request an account.** The person gives their name, phone or e-mail, the role they need, their workplace, a username and a password (10+ characters with letters and digits). The account is created as *pending* and cannot be used. The system administrator sees the request under *Configuration > User accounts*, checks who the person is, chooses the role and the facility or health zone, and approves or rejects it. Self-registration without approval is deliberately not offered: accounts give access to health data, so a person must check each one. Requests are rate-limited.
+  The workplace is chosen from lists: the health zone (with its province, or "provincial or national level"), then the facilities of that zone, "not attached to one facility" or "my facility is not in the list" (which opens a box to type its name). Nurses, clinicians and facility heads must give a facility; zone officers and RECO must give a zone. The chosen zone and facility are stored with the request (`request_zone`, `request_facility`) and are already selected when the administrator approves it.
 - **Forgot password.** The person gives their username and a phone or e-mail. The answer is the same whether or not the account exists, so the form cannot be used to find usernames. The request appears under *User accounts*; the administrator confirms the person's identity (for example by phone), clicks *Create temporary password* and passes it on in person or by phone. It is shown once. At the next sign-in the person must choose a new password before anything else works (the server refuses every other request until then).
 - **Change password.** Any signed-in user can change their password from the Home screen.
 - **Disable an account.** The administrator can disable and re-enable accounts; a disabled account loses access at once.
@@ -152,6 +153,19 @@ Each save is sent to the server within about a second, and every signed-in scree
 - **Erasing all records (fresh start for the pilot).** Configuration > Erase all records (system administrator, deployed system only): enter your password, type ERASE, press the button. `POST /api/v1/admin/erase-records {password, confirm: "ERASE", keep_history}` deletes every record and its history, and all AI suggestions; accounts, configuration and the audit log are kept (the erase is logged as `records_erase`). The time of the erase is stored as the data epoch (`config` key `data_epoch`), sent with every sync: each device that sees a new epoch empties its copy and downloads again. Entries a device had not yet sent are kept and sent.
 - **Errors.** `POST /api/v1/client-errors` (rate-limited, `CLIENT_ERROR_RATE_LIMIT` per hour) records errors from phones in the audit log as `client_error`.
 - **AI suggestions.** `GET /api/v1/ai/status`, `POST /api/v1/ai/analyse` and `POST /api/v1/ai/feedback` (surveillance roles: community reports and rumours, analysed in the background as they arrive); `POST /api/v1/ai/assist` with `task` = `brief` (counts only; surveillance, zone, decision-makers, facility heads, laboratory) or `lab_review` (pseudonymised sample and case summary; laboratory staff and manager). Fields named like a name, phone, contact or e-mail are dropped and phone numbers inside text are removed before anything is sent. Instructions and answer formats are in `prototype/ai-prompts.js`, shared with the claude.ai demonstration. **For the testing phase AI runs as soon as `ANTHROPIC_API_KEY` is set** on the server (Render > the service > Environment, then redeploy); the system administrator can switch it off in Configuration; removing the key disables it completely.
+
+## 11.5e Setting up the AI on the server (Render)
+
+1. **Get a key.** Sign in at console.anthropic.com with an account for the project (an organisation account is better than a personal one). Add a payment method or credits under *Billing*, and set a monthly spending limit under *Limits*. Under *API keys*, create a key named for example `bdbv-render`. Copy it once; it is not shown again.
+2. **Give it to the server only.** In Render: the `bdbv-api` service > *Environment* > *Add environment variable*: name `ANTHROPIC_API_KEY`, value the key. Save. Never put the key in the repository, in a chat or in a message.
+3. **Optional:** `AI_MODEL` to use another model (default `claude-opus-5-5`; a smaller model costs less). Leave `AI_PROVIDER` unset (`mock` is for tests only).
+4. **Redeploy.** Saving the variable redeploys the service; if not, *Manual Deploy > Deploy latest commit*.
+5. **Check.** Sign in as `sysadmin` > Configuration > *AI support and security*: it should read "AI service configured on the server (model …): active". The switch there turns AI off and on for everyone without touching the key.
+6. **Try it.** As `surveillance`: Verification > *AI: analyse new reports and rumours*, then open an alert and look for the "AI suggestion" box. As `zone.aru` or `admin.ph`: Home > AI situation brief > Refresh. As `labmgr`: open a sample with a result > *AI check*.
+
+If a step shows an error, the server log (Render > *Logs*) shows why: a wrong key gives `authentication_error`, no credit gives a billing error. To stop all AI at once, switch it off in Configuration or delete the variable in Render. To replace a key, create a new one, update the variable, then delete the old key in the console.
+
+What is sent: report text with names, phone numbers and contact fields removed, counts for the brief, and pseudonymised sample details for the laboratory check (§11.5d).
 
 ## 11.6 GitHub Actions
 

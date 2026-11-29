@@ -122,8 +122,15 @@ const TAG = 'SRV' + Date.now().toString(36).toUpperCase(); // unique per run (th
   const NEWU = 'n' + TAG.toLowerCase(), NEWPW = 'Field-pass-2026', NEWPW2 = 'Changed-pass-2027';
   await page.click('[data-mode="request"]');
   await page.fill('#rq-name', 'Test Nurse ' + TAG); await page.fill('#rq-contact', '+243 81 000 0000');
-  await page.selectOption('#rq-role', 'soignant'); await page.fill('#rq-work', 'CS Aru 1');
+  await page.selectOption('#rq-role', 'soignant');
   await page.fill('#rq-user', NEWU); await page.fill('#rq-pass', NEWPW); await page.fill('#rq-pass2', NEWPW);
+  // workplace chosen from the lists: a nurse must give a facility
+  await page.selectOption('#rq-zone', 'Z-aru'); await page.click('#reqform button[type=submit]');
+  await page.waitForSelector('#authmsg .flag'); assert.match(await page.textContent('#authmsg'), /health facility/);
+  const facList = await page.$$eval('#rq-fac option', (o) => o.map((x) => x.value));
+  assert.ok(facList.includes('Z-aru-A1-F') && facList.includes('_other') && facList.every((x) => !x || x[0] === '_' || x.indexOf('Z-aru-') === 0), 'only the facilities of the zone: ' + facList.join(','));
+  await page.selectOption('#rq-fac', '_other'); assert.ok(await page.isVisible('#rq-work'), 'a facility not in the list can be written');
+  await page.selectOption('#rq-fac', 'Z-aru-A1-F'); assert.ok(!(await page.isVisible('#rq-work')));
   await page.click('#reqform button[type=submit]');
   await page.waitForSelector('#authmsg .card.ok');
   await page.click('[data-mode="signin"]');
@@ -135,7 +142,8 @@ const TAG = 'SRV' + Date.now().toString(36).toUpperCase(); // unique per run (th
   const row = '#useradmin tr[data-u="' + NEWU + '"]';
   await page.waitForSelector(row);
   await page.selectOption(row + ' [data-f=role]', 'soignant');
-  await page.selectOption(row + ' [data-f=facility]', 'Z-aru-A1-F');
+  assert.strictEqual(await page.inputValue(row + ' [data-f=facility]'), 'Z-aru-A1-F', 'the facility chosen in the request is already selected');
+  assert.strictEqual(await page.inputValue(row + ' [data-f=zone]'), 'Z-aru');
   await page.click(row + ' [data-act=approve]');
   await page.waitForFunction((r) => !document.querySelector(r + ' [data-act=approve]'), row);
   await signOut();

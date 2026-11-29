@@ -87,6 +87,8 @@ CREATE TABLE IF NOT EXISTS meta (
 ALTER TABLE users ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'active';       -- active | pending | rejected | disabled
 ALTER TABLE users ADD COLUMN IF NOT EXISTS contact TEXT;                                 -- phone or e-mail given at request
 ALTER TABLE users ADD COLUMN IF NOT EXISTS request_note TEXT;                            -- workplace stated at request
+ALTER TABLE users ADD COLUMN IF NOT EXISTS request_zone TEXT;                            -- health zone chosen at request
+ALTER TABLE users ADD COLUMN IF NOT EXISTS request_facility TEXT;                        -- facility chosen at request
 ALTER TABLE users ADD COLUMN IF NOT EXISTS must_change_password BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS password_changed_at TIMESTAMPTZ;
 CREATE TABLE IF NOT EXISTS password_reset_requests (
