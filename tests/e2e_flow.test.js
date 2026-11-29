@@ -41,7 +41,7 @@ const WAIT = 75000; // live refresh is every 30 s
   const nurse = await open('nurse', 'triage');
 
   // 1. Nurse: high-risk patient
-  await nurse.fill('[name=last]', 'FLOW' + TAG.toUpperCase()); await nurse.fill('[name=first]', 'Patient'); await nurse.fill('[name=age]', '33'); await nurse.selectOption('[name=sex]', 'F');
+  await nurse.fill('[name=last]', 'FLOW' + TAG.toUpperCase()); await nurse.fill('[name=first]', 'Patient'); await nurse.selectOption('[name=age]', '30-39'); await nurse.selectOption('[name=sex]', 'F');
   await nurse.selectOption('[name=g_village]', 'Z-aru-A1-V1'); await nurse.check('[name=onset_unk]');
   await nurse.click('[data-item=fever] .o-yes span'); await nurse.click('[data-item=contact_case] .o-yes span');
   await nurse.click('#tf button[type=submit]'); await nurse.waitForSelector('.result');

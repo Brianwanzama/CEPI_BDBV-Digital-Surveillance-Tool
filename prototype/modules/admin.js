@@ -118,6 +118,8 @@
       '<label class="check"><input type="checkbox" id="aion"' + (cfg().ai_enabled !== false ? ' checked' : '') + '> ' + L('Suggestions de l\'IA actives (phase de test)', 'AI suggestions on (testing phase)') + '</label>' +
       '<label class="inl">' + L('Langue des suggestions', 'Language of suggestions') + ' <select id="ailang">' + [['en', 'English'], ['fr', 'Français'], ['sw', 'Kiswahili']].map(function (o) { return '<option value="' + o[0] + '"' + ((cfg().ai_language || 'en') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></label>' +
       '<label class="inl">' + L('Verrouillage après (minutes sans utilisation)', 'Lock after (minutes without use)') + ' <input type="number" id="lockmin" min="5" max="240" value="' + esc(String(cfg().lock_minutes || 30)) + '" style="max-width:90px"></label>' +
+      '<label class="inl">' + L('Connexion hors ligne possible pendant (jours, 0 = jamais)', 'Offline sign-in allowed for (days, 0 = never)') + ' <input type="number" id="offdays" min="0" max="90" value="' + esc(String(cfg().offline_days == null ? 30 : cfg().offline_days)) + '" style="max-width:90px"></label>' +
+      '<p class="small muted">' + L('Une personne qui s\'est connectée sur un téléphone avec le réseau peut ensuite s\'y connecter sans réseau pendant ce nombre de jours. Ses saisies attendent sur le téléphone et sont envoyées dès que le serveur répond.', 'Someone who signed in on a phone with the network can then sign in on it without a network for this many days. Their entries wait on the phone and are sent as soon as the server answers.') + '</p>' +
       '<button class="primary" id="aisave">' + L('Enregistrer', 'Save') + '</button></section>' +
 
       '<section class="card"><h3>' + L('Laboratoires de référence', 'Referral laboratories') + '</h3><p class="small muted">' + L('Liste proposée au laboratoire lors de l\'envoi d\'un échantillon. Un laboratoire par ligne.', 'List offered to the laboratory when a sample is sent. One laboratory per line.') + '</p><textarea id="reflabs" rows="4">' + esc(B.labApi ? B.labApi.labs().join('\n') : '') + '</textarea><button class="primary" id="refsave">' + L('Enregistrer', 'Save') + '</button></section>' +
@@ -125,6 +127,12 @@
       '<section class="card"><h3>5. ' + L('Zones avec transmission active (scénario de démonstration)', 'Zones with active transmission (demo scenario)') + '</h3><div class="checks">' +
       G.zones.map(function (z) { return '<label class="check"><input type="checkbox" data-aff="' + z.id + '"' + (G.affected_zones.indexOf(z.id) >= 0 ? ' checked' : '') + '> ' + esc(z.name) + '</label>'; }).join('') + '</div><button class="primary" id="asave">' + L('Enregistrer', 'Save') + '</button></section>' +
 
+      (B.st.auth && B.st.auth.mode === 'server' ? '<section class="card danger-zone"><h3>' + L('Effacer tous les enregistrements', 'Erase all records') + '</h3>' +
+        '<p class="small">' + L('Remet le système à vide : évaluations, alertes, rapports, rumeurs, contacts, échantillons et suggestions de l\'IA sont supprimés du serveur, et chaque appareil vide sa copie à sa prochaine mise à jour. Les comptes, la configuration et le journal d\'audit sont gardés. Cette action ne peut pas être annulée.', 'Returns the system to empty: assessments, alerts, reports, rumours, contacts, samples and AI suggestions are removed from the server, and every device empties its copy at its next update. Accounts, configuration and the audit log are kept. This cannot be undone.') + '</p>' +
+        '<label class="check"><input type="checkbox" id="erkeep"> ' + L('Garder les données historiques importées (comptages)', 'Keep imported historical data (counts)') + '</label>' +
+        '<div class="grid"><label>' + L('Votre mot de passe', 'Your password') + '<input type="password" id="erpw" autocomplete="current-password" data-nodraft></label>' +
+        '<label>' + L('Tapez ERASE pour confirmer', 'Type ERASE to confirm') + '<input id="erconf" autocomplete="off" autocapitalize="characters" data-nodraft></label></div>' +
+        '<button class="primary danger" id="erase">' + L('Effacer tous les enregistrements', 'Erase all records') + '</button><p id="ermsg" class="small" aria-live="polite"></p></section>' : '') +
       '<section class="card"><h3>6. ' + L('Matrice des rôles et permissions', 'Role and permission matrix') + '</h3><div class="scroll"><table class="tbl small"><tr><th>' + L('Rôle', 'Role') + '</th><th>' + L('Onglets', 'Tabs') + '</th><th>' + L('Permissions', 'Permissions') + '</th></tr>' +
       Object.keys(B.ROLES).map(function (r) { return '<tr><td>' + esc(B.t('role_' + r)) + '</td><td>' + B.ROLES[r].map(function (tb) { return esc(B.t('tab_' + tb)); }).join(', ') + '</td><td>' + Object.keys(B.PERMS).filter(function (p) { return B.PERMS[p].indexOf(r) >= 0; }).join(', ') + '</td></tr>'; }).join('') + '</table></div>' +
       '<p class="muted small">' + L('Prototype : les rôles se changent librement en haut de page. En production : comptes individuels, authentification et attribution des rôles par l\'administrateur.', 'Prototype: roles are switched freely at the top. In production: individual accounts, authentication and role assignment by the administrator.') + '</p></section>';
@@ -140,7 +148,7 @@
       B.audit('config_' + what, 'config', what, detail || ''); B.save(); G.applyConfig(cfg().geo);
       // On the deployed system the configuration is stored on the server, for every user.
       if (B.st.auth && B.st.auth.mode === 'server' && B.apiCall) {
-        var c = cfg(), body = {}; ['tat', 'followup_days', 'home_care_permitted', 'home_care_ref', 'geo', 'rules_override', 'referral_labs', 'ai_enabled', 'ai_language', 'lock_minutes'].forEach(function (k) { if (c[k] !== undefined) body[k] = c[k]; });
+        var c = cfg(), body = {}; ['tat', 'followup_days', 'home_care_permitted', 'home_care_ref', 'geo', 'rules_override', 'referral_labs', 'ai_enabled', 'ai_language', 'lock_minutes', 'offline_days'].forEach(function (k) { if (c[k] !== undefined) body[k] = c[k]; });
         B.apiCall('/config', { method: 'PUT', body: body }).then(function () { B.notify(L('Configuration enregistrée sur le serveur.', 'Configuration saved on the server.'), 'ok'); })
           .catch(function (e) { B.notify(L('Configuration non enregistrée sur le serveur : ', 'Configuration not saved on the server: ') + (e.message || e), 'err'); });
       } else B.notify(L('Configuration enregistrée.', 'Configuration saved.'));
@@ -149,7 +157,8 @@
     if (B.$('#aisave', v)) B.$('#aisave', v).onclick = function () {
       cfg().ai_enabled = B.$('#aion', v).checked; cfg().ai_language = B.$('#ailang', v).value;
       cfg().lock_minutes = Math.min(Math.max(+B.$('#lockmin', v).value || 30, 5), 240);
-      done('ai_security', 'ai=' + cfg().ai_enabled + ' lock=' + cfg().lock_minutes);
+      cfg().offline_days = Math.min(Math.max(Math.round(+B.$('#offdays', v).value) || 0, 0), 90);
+      done('ai_security', 'ai=' + cfg().ai_enabled + ' lock=' + cfg().lock_minutes + ' offline_days=' + cfg().offline_days);
     };
     if (B.$('#aistat', v) && B.apiCall && B.st.auth && B.st.auth.mode === 'server') B.apiCall('/ai/status').then(function (s) {
       var el = B.$('#aistat', v); if (!el) return;
@@ -185,6 +194,23 @@
       var on = B.$('#home', v).checked, ref = B.$('#homeref', v).value.trim();
       if (on && ref.length < 3) { B.notify(L('Indiquez la référence du protocole national autorisant la prise en charge à domicile.', 'Enter the reference of the national protocol permitting home-based care.'), 'err'); return; }
       cfg().home_care_permitted = on; cfg().home_care_ref = ref; done('home_care', on + ' ' + ref);
+    };
+    if (B.$('#erase', v)) B.$('#erase', v).onclick = function () {
+      var pw = B.$('#erpw', v).value, conf = B.$('#erconf', v).value.trim(), msg = B.$('#ermsg', v), btn = this;
+      if (conf !== 'ERASE') { msg.className = 'flag small'; msg.textContent = L('Tapez ERASE (en majuscules) pour confirmer.', 'Type ERASE (in capitals) to confirm.'); return; }
+      if (!pw) { msg.className = 'flag small'; msg.textContent = L('Entrez votre mot de passe.', 'Enter your password.'); return; }
+      btn.disabled = true; msg.className = 'small'; msg.textContent = L('Effacement…', 'Erasing…');
+      B.apiCall('/admin/erase-records', { method: 'POST', body: { password: pw, confirm: 'ERASE', keep_history: B.$('#erkeep', v).checked } }).then(function (r) {
+        var n = Object.keys(r.erased || {}).reduce(function (s, k) { return s + r.erased[k]; }, 0);
+        B.audit('records_erase', 'records', '-', n + ' record(s)');
+        B.$('#erpw', v).value = ''; B.$('#erconf', v).value = ''; btn.disabled = false;
+        var txt = L('Effacé : ', 'Erased: ') + n + L(' enregistrement(s). ', ' record(s). ') + Object.keys(r.erased || {}).map(function (k) { return k + ' ' + r.erased[k]; }).join(', ');
+        msg.className = 'card ok small'; msg.textContent = txt;
+        B.notify(txt, 'ok'); // stays visible when the screen is redrawn after the next update
+      }).catch(function (e) {
+        btn.disabled = false; msg.className = 'flag small';
+        msg.textContent = e.message === 'invalid_credentials' ? L('Mot de passe incorrect.', 'Wrong password.') : L('Effacement impossible : ', 'Could not erase: ') + (e.message || e);
+      });
     };
     B.$('#asave', v).onclick = function () { cfg().geo.affected_zones = B.$$('[data-aff]:checked', v).map(function (x) { return x.getAttribute('data-aff'); }); done('affected_zones', cfg().geo.affected_zones.join(',')); };
   };

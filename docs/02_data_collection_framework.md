@@ -25,8 +25,7 @@ Conventions
 |---|---|---|---|
 | `last_name` | Surname (nom, postnom) | text | M ("inconnu" allowed) |
 | `first_name` | First name | text | M ("inconnu" allowed) |
-| `dob` | Date of birth | date | O |
-| `age_years` | Age in years (computed from DOB if given; estimate allowed) | integer 0–120 | M if no DOB |
+| `age_group` | Age range in years: 0–9, 10–19, 20–29, 30–39, 40–49, 50–59, 60–69, 70+ (no date of birth and no exact age are collected since 29 November 2026; voice capture proposes the range of an age heard in years) | single choice | M |
 | `sex` | Sex | F / M | M |
 | `phone` | Telephone of patient or next of kin | text | O |
 | `occupation` | Occupation (list: health worker, traditional healer, hunter, miner, trader, farmer, student, transport/moto-taxi, homemaker, child, other) | single choice + text | O |

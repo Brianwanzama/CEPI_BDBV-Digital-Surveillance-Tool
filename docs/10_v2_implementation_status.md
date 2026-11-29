@@ -122,6 +122,19 @@ The technical assessment of 28 November 2026 found the causes of three problems 
 | Clear AI content | **Implemented** | The AI situation brief and the AI laboratory check have a Clear button next to Refresh; a cleared brief is not written again automatically until someone asks |
 | Records disappearing after a refresh | **Fixed** | At start-up the deployed app removed records marked as demonstration, including synthetic records that came from the server, which the next update did not send again. Only demonstration records generated on the device are removed now; a test checks that "My work" figures are identical before and after a refresh |
 
+## 10.2h Update: back navigation, deleting entries, age range, offline sign-in, erasing records, publication document
+
+| Item | Status | Notes |
+|---|---|---|
+| Back | **Implemented** | The phone or browser Back button returns to the previous screen and first closes what is open on top; a Back button at the start of the menu (`prototype/nav.js`) |
+| Deleting an entry | **Implemented** | Author or supervisor, reason required, linked entries go with it, history and audit kept on the server, removed from every device (docs/12 §12.5, `prototype/modules/remove.js`) |
+| Erasing all records | **Implemented** | System administrator, password and the word ERASE; accounts, configuration and audit log kept; every device empties its copy at its next update |
+| Age at triage | **Changed** | Age range (10-year bands, 70+) instead of date of birth and age in years |
+| Offline sign-in | **Implemented** | An account already used on the phone signs in with mobile data off (30 days by default, configurable); entries sent when the server answers |
+| Documentation for a paper | **Written** | [13 System description for publication](13_system_description_for_publication.md) |
+| Night-time laboratory requests by nurses | **Not restricted by time** | Nurses can request a test at any time; the agreed rule (high-risk patients, from 18:00) is not enforced by the system |
+| 2-hour assignment target | **Not a separate measure yet** | Turnaround targets cover acknowledgement, start, verification and approval |
+
 ## 10.3 Outstanding issues and inputs needed
 
 1. **Gazetteer below health-zone level** (MoH/DSNIS, possibly GRID3): health-area and village lists with codes and verified coordinates, and the master facility list. Province and health-zone boundaries are now in place (document 11 §11.9).

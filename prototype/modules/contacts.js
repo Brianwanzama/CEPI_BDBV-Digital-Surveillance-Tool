@@ -140,7 +140,7 @@
     box.setAttribute('data-draft', 'c:' + c.id);
     var s = state(c), edit = B.can('contacts_edit'), names = B.can('contacts_names');
     var end = endDate(c);
-    box.innerHTML = '<h3>' + esc(c.id) + (names ? ' · ' + esc(c.last + ' ' + c.first) : '') + '</h3>' +
+    box.innerHTML = '<h3>' + esc(c.id) + (names ? ' · ' + esc(c.last + ' ' + c.first) : '') + (B.delBtn ? B.delBtn('contacts', c, true) : '') + '</h3>' +
       '<div class="grid small"><div><b>' + L('Statut', 'Status') + '</b><br>' + esc(lbl2(STATUS[c.status])) + '</div><div><b>' + L('Cas index', 'Index case(s)') + '</b><br>' + c.index_cases.map(esc).join(', ') + '</div>' +
       '<div><b>' + L('Exposition', 'Exposure') + '</b><br>' + esc(L.apply(null, (EXPO.filter(function (x) { return x[0] === c.exposure.nature; })[0] || ['', '-', '-']).slice(1))) + ' · ' + B.fmtD(c.last_exposure) + '</div>' +
       '<div><b>' + L('Fin du suivi', 'End of follow-up') + '</b><br>' + (end ? B.fmtD(end.toISOString()) : '-') + ' (' + L('jour ', 'day ') + (s.day == null ? '-' : s.day) + '/' + days() + ')</div>' +

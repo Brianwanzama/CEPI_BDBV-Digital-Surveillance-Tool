@@ -95,3 +95,18 @@ Every role starts on Home with **My work**: their own figures (assignments, aler
 - A RECO sees only its own reports. Public reporters can stay anonymous.
 
 The system supports decisions; it does not diagnose. Only a laboratory result approved by the laboratory manager confirms a BDBV infection, and the clinician's judgement always prevails.
+
+## 12.5 Who may delete an entry
+
+Mistakes and duplicates are deleted, not hidden. A reason is always asked for. The entry disappears for everyone, and the server keeps the previous version, who deleted it, when and why.
+
+| Entry | The author | Also |
+|---|---|---|
+| Triage assessment | yes, unless the case has a laboratory result or classification | facility head (own facility) |
+| High-risk alert of a facility | yes | facility head |
+| Line on the verification list | yes | surveillance officer, zone officer (own zone) |
+| Public rumour, community report | yes (RECO for their own reports) | surveillance officer, zone officer |
+| Contact | yes | surveillance officer, zone officer |
+| Laboratory request or sample | yes, if there is no result yet | laboratory manager (also with a result), facility head (no result) |
+
+Deleting a case also deletes its alert, its line on the verification list and its laboratory requests that have no result. The system administrator can also erase all records at once to restart the pilot (docs/11 §11.5d).

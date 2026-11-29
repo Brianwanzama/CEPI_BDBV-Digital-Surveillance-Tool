@@ -32,7 +32,7 @@
     table([L('Champ', 'Field'), L('Valeur', 'Value')], [
       [L('ID du cas', 'Case ID'), a.id],
       [L('Patient', 'Patient'), names ? (p.last || '') + ' ' + (p.first || '') : L('pseudonymisé', 'pseudonymised')],
-      [L('Âge / sexe', 'Age / sex'), (p.age != null ? p.age + ' ' + L('ans', 'y') : '-') + ' / ' + (p.sex || '-')],
+      [L('Tranche d\'âge / sexe', 'Age range / sex'), (p.age_group || (p.age != null && B.ageGroup ? B.ageGroup(p.age) : '') || '-') + ' / ' + (p.sex || '-')],
       [L('Lieu de résidence', 'Residence'), [g.village && B.nm(B.G.villages, g.village), g.area && B.nm(B.G.areas, g.area), g.zone && B.nm(B.G.zones, g.zone)].filter(Boolean).join(', ') || '-'],
       [L('Structure de santé', 'Health facility'), g.facility ? B.nm(B.G.facilities, g.facility) : '-'],
       [L('Évalué le', 'Assessed on'), B.fmtDT(a.assessed_at)]

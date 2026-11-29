@@ -66,7 +66,6 @@
 
   // Messages for the account endpoints (api.js passes the server's error code).
   var ERR = {
-    invalid_credentials: ['Identifiant ou mot de passe incorrect.', 'Wrong username or password.'],
     account_pending: ['Votre demande de compte attend l\'approbation de l\'administrateur.', 'Your account request is waiting for the administrator\'s approval.'],
     account_rejected: ['Cette demande de compte a été refusée. Contactez l\'administrateur.', 'This account request was refused. Contact the administrator.'],
     account_disabled: ['Ce compte est désactivé. Contactez l\'administrateur.', 'This account is disabled. Contact the administrator.'],
@@ -80,7 +79,11 @@
     contact_required: ['Indiquez un téléphone ou un e-mail.', 'Enter a phone number or e-mail.'],
     invalid_role: ['Choisissez une fonction.', 'Choose a role.'],
     rate_limited: ['Trop de tentatives. Réessayez plus tard.', 'Too many attempts. Try again later.'],
-    mismatch: ['Les deux mots de passe ne sont pas identiques.', 'The two passwords do not match.']
+    mismatch: ['Les deux mots de passe ne sont pas identiques.', 'The two passwords do not match.'],
+    offline_unknown_account: ['Pas de réseau. Sans réseau, seul un compte déjà utilisé sur ce téléphone peut se connecter. Connectez-vous une première fois avec le réseau.', 'No network. Without a network, only an account already used on this phone can sign in. Sign in once with the network first.'],
+    server_unreachable_no_offline: ['Le serveur ne répond pas, et ce compte n\'a pas encore été utilisé sur ce téléphone. Connectez-vous une première fois quand le serveur répond.', 'The server is not answering, and this account has not been used on this phone yet. Sign in once while the server answers.'],
+    offline_too_old: ['La connexion hors ligne a expiré pour ce compte sur ce téléphone. Connectez-vous avec le réseau.', 'Offline sign-in has expired for this account on this phone. Sign in with the network.'],
+    invalid_credentials: ['Identifiant ou mot de passe incorrect.', 'Wrong username or password.']
   };
   B.authError = function (err) {
     var code = err && (err.message || err), m = ERR[code];
@@ -178,7 +181,7 @@
       '<label class="inl langrow">' + L('Langue', 'Language') + ' <select id="login-lang">' + langs.map(function (l) { return '<option value="' + l[0] + '"' + (B.st.lang === l[0] ? ' selected' : '') + '>' + l[1] + '</option>'; }).join('') + '</select></label>';
     var demoNote = !server && !checking && !deployed ? '<p class="note">' + L('Mode démonstration : aucun serveur n\'est connecté, la demande n\'est donc pas envoyée. Sur le système déployé, elle va à l\'administrateur du système.', 'Demonstration mode: no server is connected, so this request is not sent. On the deployed system it goes to the system administrator.') + '</p>' : '';
     var real = server || deployed; // the deployed system: always the password form, never the demonstration
-    var status = !deployed ? '' : (checking ? '<p class="connected"><span class="dot"></span> ' + L('Connexion au serveur… (un serveur en veille peut mettre jusqu\'à une minute)', 'Connecting to the server… (a server that was asleep can take up to a minute)') + '</p>'
+    var status = !deployed ? '' : (!B.st.online ? '<p class="connected"><span class="dot off"></span> ' + L('Pas de réseau : vous pouvez vous connecter avec un compte déjà utilisé sur ce téléphone.', 'No network: you can sign in with an account already used on this phone.') + '</p>' : checking ? '<p class="connected"><span class="dot"></span> ' + L('Connexion au serveur… (un serveur en veille peut mettre jusqu\'à une minute)', 'Connecting to the server… (a server that was asleep can take up to a minute)') + '</p>'
       : (server ? '<p class="connected sr"><span class="dot on"></span> ' + L('Connecté au serveur', 'Connected to the server') + ' · ' + esc(location.host) + '</p>'
         : '<p class="connected"><span class="dot off"></span> ' + L('Le serveur ne répond pas pour l\'instant.', 'The server is not answering yet.') + ' <button type="button" class="linkbtn" id="srv-retry">' + L('Réessayer', 'Try again') + '</button></p>'));
     if (mode === 'request' || mode === 'forgot') {

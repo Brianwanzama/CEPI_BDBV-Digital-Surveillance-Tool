@@ -4,7 +4,7 @@
  *
  * What is sent: for reports and rumours, the report's own facts without the reporter's name or phone
  * number (numbers inside the text are removed); for briefs, counts only; for a laboratory check, the
- * sample record and the case's age, sex, risk level, onset and signs, never a name.
+ * sample record and the case's age range, sex, risk level, onset and signs, never a name.
  * Every answer is a suggestion shown as such: it never changes a record or decides anything.
  */
 (function (root, factory) {

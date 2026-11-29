@@ -14,7 +14,7 @@
   var DEFAULT_LANG = 'en';
   var LANG_KEY = 'bdbv_proto_lang';
   function savedLang() { try { var l = localStorage.getItem(LANG_KEY); return l === 'fr' || l === 'en' || l === 'sw' ? l : null; } catch (e) { return null; } }
-  var st = { lang: savedLang() || DEFAULT_LANG, role: 'public', tab: 'login', auth: null, online: true, editing: null, lastId: null,
+  var st = { lang: savedLang() || DEFAULT_LANG, role: 'public', tab: 'login', auth: null, online: typeof navigator === 'undefined' || navigator.onLine !== false, editing: null, lastId: null,
     f: { province: '', zone: '', area: '', village: '', facility: '', days: '30' } };
 
   // Tabs per role (docs/09 §9.5). Order = order in the role menu.
@@ -377,8 +377,7 @@
       '<details open><summary>A.1 ' + L('Identité et localisation', 'Identity and location') + '</summary><div class="grid">' +
       '<label>' + L('Nom (postnom)', 'Surname') + ' *<input name="last" value="' + esc(p.last) + '"></label>' +
       '<label>' + L('Prénom', 'First name') + ' *<input name="first" value="' + esc(p.first) + '"></label>' +
-      '<label>' + L('Date de naissance', 'Date of birth') + '<input type="date" name="dob" value="' + esc(p.dob) + '"></label>' +
-      '<label>' + L('Âge (années)', 'Age (years)') + ' *<input type="number" min="0" max="120" name="age" value="' + esc(p.age) + '"></label>' +
+      '<label>' + L('Tranche d\'âge (années)', 'Age range (years)') + ' *<select name="age"><option value=""></option>' + AGE_GROUPS.map(function (gr) { var cur = p.age_group || ageGroup(p.age); return '<option value="' + gr + '"' + (gr === cur ? ' selected' : '') + '>' + gr + '</option>'; }).join('') + '</select></label>' +
       '<label>' + L('Sexe', 'Sex') + ' *<select name="sex"><option value=""></option><option value="F"' + (p.sex === 'F' ? ' selected' : '') + '>' + L('Féminin', 'Female') + '</option><option value="M"' + (p.sex === 'M' ? ' selected' : '') + '>' + L('Masculin', 'Male') + '</option></select></label>' +
       '<label>' + L('Téléphone / contact', 'Phone / contact') + '<input type="tel" name="phone" value="' + esc(p.phone) + '"></label>' +
       '<label>' + L('Profession', 'Occupation') + '<select name="occ">' + codeOpts(OCCUPATIONS, p.occ) + '</select></label>' +
@@ -415,7 +414,6 @@
       var m = /^s_(.+)$/.exec(e.target.name || '');
       if (m) { var d = $('#det_' + m[1], form); if (d) d.classList.toggle('hide', e.target.value !== 'yes'); }
       if (e.target.name === 'temp' && +e.target.value >= 38) { var fy = form.querySelector('input[name="s_fever"][value="yes"]'); if (fy && !form.elements.s_fever.value) fy.checked = true; }
-      if (e.target.name === 'dob' && e.target.value) { var yrs = Math.floor((Date.now() - new Date(e.target.value)) / (365.25 * DAY)); if (yrs >= 0) form.elements.age.value = yrs; }
       live(form);
     });
     form.addEventListener('input', function () { live(form); });
@@ -613,7 +611,7 @@
     function add(key, label, value, display, ev) { rows.push({ key: key, label: label, value: value, display: display, evidence: ev || '' }); }
     if (P.last_name) add('last', L('Nom', 'Surname'), P.last_name, P.last_name, P.name_evidence);
     if (P.first_name) add('first', L('Prénom', 'First name'), P.first_name, P.first_name, P.name_evidence);
-    if (P.age_years != null) add('age', L('Âge', 'Age'), String(P.age_years), P.age_years + L(' ans', ' years'), P.age_evidence);
+    if (P.age_years != null) add('age', L('Tranche d\'âge', 'Age range'), ageGroup(P.age_years), ageGroup(P.age_years) + ' (' + P.age_years + L(' ans', ' years') + ')', P.age_evidence);
     if (P.sex) add('sex', L('Sexe', 'Sex'), P.sex, P.sex === 'F' ? L('Féminin', 'Female') : L('Masculin', 'Male'), P.sex_evidence);
     if (P.phone) add('phone', L('Téléphone', 'Phone'), P.phone, P.phone, '');
     if (P.occupation) add('occ', L('Profession', 'Occupation'), P.occupation, occLabel(P.occupation), P.occupation_evidence);
@@ -732,7 +730,7 @@
     if (!E.last.value.trim()) miss.push(L('Nom', 'Surname'));
     if (!E.first.value.trim()) miss.push(L('Prénom', 'First name'));
     if (!E.sex.value) miss.push(L('Sexe', 'Sex'));
-    if (!E.age.value && !E.dob.value) miss.push(L('Âge ou date de naissance', 'Age or DOB'));
+    if (!E.age.value) miss.push(L('Tranche d\'âge', 'Age range'));
     var g = readGeo(form, 'g_');
     ['province', 'zone', 'area', 'village', 'facility'].forEach(function (k) { if (!g[k]) miss.push(k); });
     if (!E.onset.value && !E.onset_unk.checked) miss.push(L('Date de début (ou « inconnue »)', 'Onset date (or "unknown")'));
@@ -743,12 +741,13 @@
 
     var input = buildInput(form);
     var res = S.evaluate(input, rules());
-    var person = { last: E.last.value.trim(), first: E.first.value.trim(), dob: E.dob.value, age: E.age.value, age_group: ageGroup(E.age.value), sex: E.sex.value, phone: E.phone.value, occ: E.occ.value, addr_home: E.addr_home.value, addr_cur: E.addr_cur.value };
-    var key = norm(person.last + person.first) + '|' + (person.dob || person.age) + '|' + g.village;
+    // Age is recorded as a range only (no date of birth, no exact age).
+    var person = { last: E.last.value.trim(), first: E.first.value.trim(), age_group: E.age.value, sex: E.sex.value, phone: E.phone.value, occ: E.occ.value, addr_home: E.addr_home.value, addr_cur: E.addr_cur.value };
+    var key = norm(person.last + person.first) + '|' + person.age_group + '|' + g.village;
     if (!rec) {
       var dup = db.assessments.filter(function (a) { return a.patient_key === key && (Date.now() - new Date(a.assessed_at)) < 30 * DAY; })[0];
       if (dup) {
-        ask(L('Doublon possible : ', 'Possible duplicate: ') + dup.id + ' (' + fmtD(dup.assessed_at) + ').\n' + L('Même nom, âge/date de naissance et village dans les 30 derniers jours.', 'Same name, age/DOB and village in the last 30 days.'),
+        ask(L('Doublon possible : ', 'Possible duplicate: ') + dup.id + ' (' + fmtD(dup.assessed_at) + ').\n' + L('Même nom, tranche d\'âge et village dans les 30 derniers jours.', 'Same name, age range and village in the last 30 days.'),
           L('Rouvrir l\'existant (réévaluation)', 'Reopen existing (reassessment)'), L('Créer un nouveau dossier', 'Create a new record'),
           function () { st.editing = dup.id; go('triage'); },
           function () { saveAssessment(form, rec, input, res, person, key, g); });
@@ -815,7 +814,7 @@
       resultBlock(rec.result, ctx) +
       '<h3>' + L('Conduite à tenir recommandée', 'Recommended actions') + '</h3><ol class="recs">' + t('rec_' + rec.result.category).map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ol><p class="muted small">' + esc(t('rec_flag')) + '</p>' +
       (al ? '<div class="sms"><b>' + esc(t('sms_preview')) + '</b> → ' + esc(al.recipients.join(', ')) + '<pre>' + esc(smsText(al)) + '</pre></div>' : '') +
-      '<div class="actions"><button data-go="triage" id="newb" class="primary">' + L('Nouvelle évaluation', 'New assessment') + '</button> <button id="reb">' + esc(t('reassess')) + '</button>' + (al ? ' <button data-go="alerts">' + L('Gérer l\'alerte', 'Manage alert') + '</button>' : '') + ' <button id="casepdf">' + L('Rapport du cas (PDF)', 'Case report (PDF)') + '</button></div></section>';
+      '<div class="actions"><button data-go="triage" id="newb" class="primary">' + L('Nouvelle évaluation', 'New assessment') + '</button> <button id="reb">' + esc(t('reassess')) + '</button>' + (al ? ' <button data-go="alerts">' + L('Gérer l\'alerte', 'Manage alert') + '</button>' : '') + ' <button id="casepdf">' + L('Rapport du cas (PDF)', 'Case report (PDF)') + '</button>' + (window.BDBV.delBtn ? window.BDBV.delBtn('assessments', rec) : '') + '</div></section>';
     $('#newb', v).onclick = function () { st.editing = null; go('triage'); };
     $('#reb', v).onclick = function () { st.editing = rec.id; go('triage'); };
     $('#casepdf', v).onclick = function () { window.BDBV.caseReportPDF(rec.id); };
@@ -834,7 +833,7 @@
           '<td>' + esc(nm(G.facilities, a.geo.facility)) + '</td><td>' + fmtDT(a.assessed_at) + '</td><td>' + a.result.score + '</td><td>' + chip(a.result.category) + '</td>' +
           '<td>' + (a.review ? (a.review.status === 'done' ? '✓' : '<button class="sm" data-rev="' + a.id + '">' + L('Marquer revu', 'Mark reviewed') + '</button>') : '') + '</td>' +
           '<td>' + esc(classLabel(a.classification)) + '</td><td>' + (window.BDBV.labSummary ? window.BDBV.labSummary(a.id) : esc(a.lab.status)) + '</td>' +
-          '<td><button class="sm" data-view="' + a.id + '">' + esc(t('view')) + '</button> <button class="sm ghost" data-casepdf="' + a.id + '" title="' + L('Rapport du cas (PDF)', 'Case report (PDF)') + '">PDF</button>' + (can('triage') ? ' <button class="sm" data-re="' + a.id + '">' + esc(t('reassess')) + '</button>' : '') + '</td></tr>';
+          '<td><button class="sm" data-view="' + a.id + '">' + esc(t('view')) + '</button> <button class="sm ghost" data-casepdf="' + a.id + '" title="' + L('Rapport du cas (PDF)', 'Case report (PDF)') + '">PDF</button>' + (can('triage') ? ' <button class="sm" data-re="' + a.id + '">' + esc(t('reassess')) + '</button>' : '') + '' + (window.BDBV.delBtn ? window.BDBV.delBtn('assessments', a, true) : '') + '</td></tr>';
       }).join('') + '</table></div><p class="muted small">' + L('Statut laboratoire : saisi uniquement par les personnes autorisées ; la confirmation relève du laboratoire désigné (INRB).', 'Lab status: entered by authorised staff only; confirmation is by the designated laboratory (INRB).') + '</p></section>';
     $$('[data-view]', v).forEach(function (b) { b.onclick = function () { st.lastId = b.getAttribute('data-view'); go('result'); }; });
     $$('[data-casepdf]', v).forEach(function (b) { b.onclick = function () { window.BDBV.caseReportPDF(b.getAttribute('data-casepdf')); }; });
@@ -976,7 +975,7 @@
     v.innerHTML = '<section class="card"><h2>' + esc(t('tab_myreports')) + '</h2><p class="muted">' + L('Vous voyez vos rapports et le statut de vérification - pas les dossiers cliniques.', 'You see your reports and verification status - not clinical records.') + '</p>' +
       (mine.length ? mine.map(function (r) {
         return '<div class="alert"><b>' + fmtDT(r.reported_at) + '</b> · ' + esc(nm(G.villages, r.village)) + ' · ' + (r.synced ? '✓ ' + L('envoyé', 'sent') : '' + L('en attente', 'pending')) + (window.BDBV.queueStatus ? ' · ' + window.BDBV.queueStatus(r.id) : '') + '<br>' + L('Décès', 'Deaths') + ' ' + r.counts.deaths_total + ' · ' + L('inexpliqués', 'unexplained') + ' ' + r.counts.deaths_unexplained + ' · ' + L('alertes', 'alerts') + ' ' + r.counts.alerts +
-          (r.events.length ? '<ul>' + r.events.map(function (e) { return '<li>' + esc(evLabel(e.type)) + ' (' + fmtD(e.date_occurred) + ') - <span class="vs ' + e.verification + '">' + esc(vlabel(e.verification)) + '</span></li>'; }).join('') + '</ul>' : '') + '</div>';
+          (r.events.length ? '<ul>' + r.events.map(function (e) { return '<li>' + esc(evLabel(e.type)) + ' (' + fmtD(e.date_occurred) + ') - <span class="vs ' + e.verification + '">' + esc(vlabel(e.verification)) + '</span></li>'; }).join('') + '</ul>' : '') + (window.BDBV.delBtn ? '<div class="vbar">' + window.BDBV.delBtn('reports', r, true) + '</div>' : '') + '</div>';
       }).join('') : '<p class="muted">' + L('Aucun rapport.', 'No reports.') + '</p>') + '</section>';
   };
 
@@ -1194,7 +1193,7 @@
         geo: gv, clinical: { onset_date: ymd(onset), temp: '', deceased: false, symptoms: symptoms, rash: {} }, exposures: exposures,
         clinician: input.clinician, result: res,
         lab: lab, history_log: [{ at: iso(at), score: res.score, category: res.category }], review: res.category === 'AMBER' ? { status: ageD < 3 ? 'pending' : 'done' } : null };
-      rec.person.age_group = ageGroup(rec.person.age);
+      rec.person.age_group = ageGroup(rec.person.age); delete rec.person.age; delete rec.person.dob;
       rec.classification = { status: res.category === 'RED' ? 'suspected' : 'under_assessment', at: iso(at), by: 'démo' };
       rec.care = { status: 'initial_assessment', location: fac.id, responsible: '', history: [{ at: iso(at), status: 'initial_assessment', location: fac.id, by: 'démo' }] };
       db.assessments.push(rec);

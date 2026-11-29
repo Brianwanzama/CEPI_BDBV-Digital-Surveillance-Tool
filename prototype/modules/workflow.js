@@ -335,6 +335,7 @@
       if (!a.stages.approved) items.push(['urgent', a.urgent ? L('Retirer l\'urgence', 'Remove urgent flag') : L('Escalader (urgent)', 'Escalate (urgent)')]);
     }
     items.push(['history', L('Historique', 'History')]);
+    if (B.canRemove && (B.canRemove('queue', a) || (a.source === 'rumour' && B.canRemove('rumours', B.byId(B.db().rumours || [], a.source_ref))))) items.push(['delete', L('Supprimer (doublon, erreur)…', 'Delete (duplicate, error)…')]);
     var m = document.createElement('div'); m.id = 'qpop'; m.className = 'qpop'; m.setAttribute('role', 'menu');
     m.innerHTML = '<div class="qpophead"><code>' + esc(a.id) + '</code> · ' + esc(lbl2(STAGE_LABEL[currentStage(a)])) + '</div>' +
       items.map(function (it) { return '<button type="button" role="menuitem" data-qact="' + it[0] + '">' + esc(it[1]) + '</button>'; }).join('');
@@ -352,6 +353,7 @@
         var done = function (what, msg) { B.audit('queue_' + what, 'alert', a.id, a.outcome); B.save(); B.notify(a.id + ' : ' + msg, 'ok'); B.VIEWS.verify(v); };
         if (k === 'open') return openDetail(v, a.id);
         if (k === 'history') return openDetail(v, a.id, '#qhist');
+        if (k === 'delete') return B.removeEntry('queue', a.id, function () { if (vf.open === a.id) closeSheet(v); B.VIEWS.verify(v); });
         if (k === 'assign_other') return openDetail(v, a.id, '#qto');
         if (k === 'outcome') return openDetail(v, a.id, '#qout');
         if (k === 'acknowledged') { act(a, 'acknowledged'); return done('acknowledged', L('réception accusée', 'acknowledged')); }

@@ -934,3 +934,17 @@ canvas.pub-art { position: absolute; inset: 0; width: 100%; height: 100%; pointe
   body.at-login .foot.disclaimer { width: calc(100% - 32px); max-width: 1380px; }
 }
 @media (min-width: 900px) { body.at-login .signin, body.at-login .livecard { width: calc(100% - 32px); } }
+
+/* ---- Back button, deleting an entry, erasing all records ---- */
+#nav .navback { background: none; border: 0; border-right: 1px solid var(--line); border-radius: 0; color: var(--muted); font: inherit; font-weight: 600; padding: 10px 14px 10px 4px; margin-right: 4px; cursor: pointer; white-space: nowrap; flex: none; }
+#nav .navback:hover { color: var(--ink); }
+#nav .navback span { font-size: 1.1em; }
+button.danger { color: var(--red); border-color: color-mix(in srgb, var(--red) 45%, transparent); }
+button.danger:hover { background: var(--red-bg); }
+button.primary.danger { background: var(--red); border-color: var(--red); color: #fff; }
+button.primary.danger:hover { background: color-mix(in srgb, var(--red) 85%, #000); }
+.delbox h3 { margin-top: 0; }
+.delbox label { display: block; margin-top: 8px; }
+.delbox textarea { width: 100%; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 2px; }
+.card.danger-zone { border: 1px solid color-mix(in srgb, var(--red) 35%, var(--line)); }

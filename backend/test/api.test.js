@@ -376,3 +376,62 @@ test('AI assist: situation brief from counts and laboratory check, by role; name
   assert.ok((await pool.query("SELECT count(*)::int AS n FROM audit_log WHERE action IN ('ai_brief', 'ai_lab_review')")).rows[0].n >= 2);
   delete process.env.AI_PROVIDER;
 });
+
+test('deleting an entry: author or supervisor, with a reason; linked entries go; history and audit kept', async () => {
+  const sym = (s) => ({ s, date: null });
+  const mk = (id) => ({ id, assessed_at: new Date().toISOString(), geo: { province: 'P-ituri', zone: 'Z-aru', area: 'Z-aru-A1', village: 'Z-aru-A1-V1', facility: 'Z-aru-A1-F' },
+    person: { last: 'DEL', first: 'Test', age_group: '30-39', sex: 'F' }, clinical: { onset_date: new Date().toISOString().slice(0, 10), symptoms: { fever: sym('yes') } },
+    exposures: {}, clinician: {}, result: { score: 0, category: 'GREEN' }, classification: { status: 'under_assessment' }, care: { status: 'initial_assessment', history: [] }, lab: { status: 'none' } });
+  const t0 = new Date().toISOString();
+  const r = await push(T['nurse.aru'], { assessments: [mk('BDB-DEL-0001'), mk('BDB-DEL-0002')], alerts: [{ id: 'ALR-DEL-0001', assessment_id: 'BDB-DEL-0001', facility: 'Z-aru-A1-F', zone: 'Z-aru', actions: [] }],
+    queue: [{ id: 'ALT-DEL-0001', source: 'facility', source_ref: 'BDB-DEL-0001', geo: { zone: 'Z-aru', facility: 'Z-aru-A1-F' }, stages: {}, history: [] }] });
+  assert.strictEqual(r.rejected.length, 0, JSON.stringify(r.rejected));
+  const del = (id, reason) => ({ id, removed: { reason, at: new Date().toISOString() } });
+  // no reason; not the author and not a supervisor of assessments
+  assert.strictEqual((await push(T['nurse.aru'], { assessments: [del('BDB-DEL-0001', '')] })).rejected[0].reason, 'reason_required');
+  assert.strictEqual((await push(T['clinician.aru'], { assessments: [del('BDB-DEL-0001', 'not my entry')] })).rejected[0].reason, 'forbidden');
+  assert.strictEqual((await push(T['surveillance'], { assessments: [del('BDB-DEL-0001', 'not my entry')] })).rejected[0].reason, 'forbidden');
+  // the author deletes; the alert and the verification line go with it
+  const ok = await push(T['nurse.aru'], { assessments: [del('BDB-DEL-0001', 'Entered by mistake')] });
+  assert.deepStrictEqual(ok.accepted.assessments, ['BDB-DEL-0001']);
+  const rows = (await pool.query("SELECT collection, id, data FROM records WHERE id IN ('BDB-DEL-0001', 'ALR-DEL-0001', 'ALT-DEL-0001') ORDER BY id")).rows;
+  assert.ok(rows.every((x) => x.data.removed && x.data.removed.by === 'nurse.aru' && !x.data.person), JSON.stringify(rows));
+  assert.strictEqual(rows.find((x) => x.id === 'ALT-DEL-0001').data.removed.with, 'assessments/BDB-DEL-0001');
+  assert.ok((await pool.query("SELECT 1 FROM record_history WHERE id = 'BDB-DEL-0001' AND data->'person'->>'last' = 'DEL'")).rows.length, 'previous version kept');
+  assert.ok((await pool.query("SELECT 1 FROM audit_log WHERE action = 'record_delete' AND entity_id = 'BDB-DEL-0001' AND detail LIKE 'Entered by mistake%'")).rows.length, 'audited with the reason');
+  // other devices: an incremental pull carries the marker; a full pull leaves the entry out; edits are refused
+  const inc = await pull(T['surveillance'], t0);
+  assert.ok(inc.records.queue.some((q) => q.id === 'ALT-DEL-0001' && q.removed));
+  const full = await pull(T['clinician.aru'], null);
+  assert.ok(!full.records.assessments.some((a) => a.id === 'BDB-DEL-0001'));
+  assert.ok(full.records.assessments.find((a) => a.id === 'BDB-DEL-0002')._owner === 'nurse.aru', 'the author is known to the app');
+  assert.strictEqual((await push(T['nurse.aru'], { assessments: [Object.assign(mk('BDB-DEL-0001'), { _v: 2 })] })).rejected[0].reason, 'deleted');
+  // the facility head (supervisor) may delete an assessment of the facility; a case with a lab result cannot be deleted
+  await push(T['labmgr'], { samples: [{ id: 'SMP-DEL-0001', case_id: 'BDB-DEL-0002', status: 'result_entered', result: 'negative', method: 'RT-PCR' }] });
+  assert.strictEqual((await push(T['head.aru'], { assessments: [del('BDB-DEL-0002', 'Duplicate entry')] })).rejected[0].reason, 'case_has_lab_result');
+  assert.strictEqual((await push(T['lab'], { samples: [del('SMP-DEL-0001', 'Wrong patient')] })).rejected[0].reason, 'forbidden');
+  assert.strictEqual((await push(T['head.aru'], { samples: [del('SMP-DEL-0001', 'Wrong patient')] })).rejected[0].reason, 'sample_with_result_only_lab_manager');
+  assert.deepStrictEqual((await push(T['labmgr'], { samples: [del('SMP-DEL-0001', 'Wrong patient')] })).accepted.samples, ['SMP-DEL-0001']);
+  assert.deepStrictEqual((await push(T['head.aru'], { assessments: [del('BDB-DEL-0002', 'Duplicate entry')] })).accepted.assessments, ['BDB-DEL-0002']);
+});
+
+test('erasing all records: system administrator only, with password and confirmation; devices told by the data epoch', async () => {
+  assert.strictEqual((await call('POST', '/admin/erase-records', { password: 'Test-Password-1', confirm: 'ERASE' }, T['surveillance'])).status, 403);
+  assert.strictEqual((await call('POST', '/admin/erase-records', { password: 'Test-Password-1' }, T['sysadmin'])).status, 400);
+  assert.strictEqual((await call('POST', '/admin/erase-records', { password: 'wrong', confirm: 'ERASE' }, T['sysadmin'])).status, 403);
+  const before = (await pull(T['surveillance'], null));
+  assert.strictEqual(before.data_epoch, null);
+  const n0 = (await pool.query("SELECT count(*)::int AS n FROM records WHERE collection = 'history'")).rows[0].n;
+  const r = await call('POST', '/admin/erase-records', { password: 'Test-Password-1', confirm: 'ERASE', keep_history: true }, T['sysadmin']);
+  assert.strictEqual(r.status, 200);
+  assert.ok(Object.values(r.body.erased).reduce((s, x) => s + x, 0) > 0);
+  assert.strictEqual((await pool.query("SELECT count(*)::int AS n FROM records WHERE collection <> 'history'")).rows[0].n, 0);
+  assert.strictEqual((await pool.query("SELECT count(*)::int AS n FROM records WHERE collection = 'history'")).rows[0].n, n0, 'historical data kept when asked');
+  assert.ok((await pool.query("SELECT count(*)::int AS n FROM users")).rows[0].n >= 10, 'accounts kept');
+  assert.ok((await pool.query("SELECT 1 FROM audit_log WHERE action = 'records_erase'")).rows.length, 'audited');
+  const after = await pull(T['surveillance'], new Date().toISOString());
+  assert.strictEqual(after.data_epoch, r.body.data_epoch, 'devices learn that the records were erased');
+  // the configuration keeps the offline sign-in period, within limits
+  const c = await call('PUT', '/config', { offline_days: 500 }, T['sysadmin']);
+  assert.strictEqual(c.body.offline_days, 90);
+});

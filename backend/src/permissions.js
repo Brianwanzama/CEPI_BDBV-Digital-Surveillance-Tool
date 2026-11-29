@@ -123,6 +123,25 @@ function guard(user, collection, incoming, stored) {
   return null;
 }
 
+// Deleting an entry (soft delete with a reason; the previous version stays in record_history).
+// The author may delete their own entry. Supervisors may delete entries in their scope:
+// surveillance and zone officers (alerts to verify, rumours, community reports, contacts),
+// the facility head (assessments and alerts of the facility), the laboratory manager (samples).
+// A sample with a result is deleted only by the laboratory manager; a case classified by the
+// laboratory (confirmed or negative) cannot be deleted. Imported history has its own withdrawal.
+const DELETE = {
+  assessments: ['facility_head'], alerts: ['facility_head'], samples: ['lab_manager', 'facility_head'],
+  queue: VERIFY, rumours: VERIFY, reports: VERIFY, contacts: VERIFY
+};
+function canDelete(user, collection, stored) {
+  if (collection === 'history' || !DELETE[collection]) return 'not_deletable';
+  const d = (stored && stored.data) || {}, own = stored && stored.owner === user.username;
+  if (!own && !DELETE[collection].includes(user.role)) return 'forbidden';
+  if (collection === 'samples' && !blank(d.result) && user.role !== 'lab_manager') return 'sample_with_result_only_lab_manager';
+  if (collection === 'assessments' && PROTECTED_CLASS.includes(d.classification && d.classification.status)) return 'lab_classified_case_cannot_be_deleted';
+  return null;
+}
+
 // Remove personal data the role must not see. Works on a copy.
 function redact(user, collection, data) {
   const d = JSON.parse(JSON.stringify(data));
@@ -150,4 +169,4 @@ function scopeOf(collection, data, lookup) {
   return { zone: g.zone || null, facility: g.facility || null };
 }
 
-module.exports = { LAB, ROLES, COLLECTIONS, VERIFY, SEE_NAMES, canRead, canWrite, scopeWhere, guard, redact, scopeOf };
+module.exports = { LAB, ROLES, COLLECTIONS, VERIFY, SEE_NAMES, canRead, canWrite, canDelete, scopeWhere, guard, redact, scopeOf };

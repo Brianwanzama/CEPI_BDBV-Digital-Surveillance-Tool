@@ -144,7 +144,7 @@
     var onset = c.onset_date && !c.onset_unknown ? c.onset_date : null;
     return {
       sample: { id: s.id, lab_id: s.lab_id, type: s.type, status: s.status, collected_at: s.collected_at, received_at: s.received_at, testing_site: s.testing_site, method: s.method, ct: s.ct, result: s.result, tested_at: s.tested_at, result_note: s.result_note, repeat_of: s.repeat_of || null, custody: (s.custody || []).map(function (x) { return { step: x.step, at: x.at }; }) },
-      case: { age: p.age, sex: p.sex, risk_level: a.result && a.result.category, onset_date: onset, deceased: !!c.deceased, signs: signs, days_onset_to_collection: onset && s.collected_at ? Math.round((new Date(s.collected_at) - new Date(onset)) / DAY * 10) / 10 : null }
+      case: { age_range: p.age_group || (p.age != null ? B.ageGroup(p.age) : null), sex: p.sex, risk_level: a.result && a.result.category, onset_date: onset, deceased: !!c.deceased, signs: signs, days_onset_to_collection: onset && s.collected_at ? Math.round((new Date(s.collected_at) - new Date(onset)) / DAY * 10) / 10 : null }
     };
   }
   B.aiLabHTML = function (s) {

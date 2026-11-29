@@ -13,7 +13,8 @@
   var base = CFG.apiUrl ? CFG.apiUrl.replace(/\/$/, '') : (location.protocol.indexOf('http') === 0 ? location.origin : null);
   var session = null;
   try { session = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { session = null; }
-  if (session && (session.token || session.expired)) B.serverMode = true; // tells app.js not to generate local demo data
+  if (session && (session.token || session.expired || session.offline)) B.serverMode = true; // tells app.js not to generate local demo data
+  var offlinePw = null; // after an offline sign-in: kept in memory only (never stored) to renew the session when the network returns
 
   function saveSession() { try { if (session) localStorage.setItem(KEY, JSON.stringify(session)); else localStorage.removeItem(KEY); } catch (e) { /* private mode */ } }
   function api(path, opt) {
@@ -27,7 +28,9 @@
 
   // A deployment (app served by the API, or hosted with an apiUrl) never offers demonstration accounts.
   var deployed = !!(CFG.server || CFG.apiUrl);
-  B.server = { available: false, base: base, deployed: deployed, user: function () { return session && session.user; }, lastSync: function () { return session && session.lastSync; }, expired: function () { return !!(session && session.expired); } };
+  B.server = { available: false, base: base, deployed: deployed, user: function () { return session && session.user; }, lastSync: function () { return session && session.lastSync; }, offline: function () { return !!(session && session.offline); },
+    // An offline sign-in needs the password again once the server answers (unless it is still in memory).
+    expired: function () { return !!(session && (session.expired || (session.offline && B.server.available && !offlinePw))); } };
   if (deployed) { try { localStorage.removeItem('bdbv_demo_session'); } catch (e) { /* ignore */ } }
 
   function applyIdentity() { B.applyAuth(session.user, 'server'); }
@@ -39,7 +42,7 @@
 
   // Push unsynced local records + device audit entries, pull changes since last sync.
   var syncing = null, again = false, lastOk = null;
-  function pendingLocal() { var d = B.db(); return COLS.reduce(function (s, c) { return s + (d[c] || []).filter(function (x) { return !x.synced && !x.sync_error; }).length; }, 0); }
+  function pendingLocal() { var d = B.db(); return (d.outbox || []).length + COLS.reduce(function (s, c) { return s + (d[c] || []).filter(function (x) { return !x.synced && !x.sync_error; }).length; }, 0); }
   function sync(full, quiet) {
     if (!session || !session.token || (session.user && session.user.must_change_password)) return Promise.resolve();
     if (syncing) { again = true; return syncing; }
@@ -49,23 +52,46 @@
   function doSync(full, quiet) {
     var d = B.db(), changes = {}, n = 0;
     COLS.forEach(function (c) { changes[c] = (d[c] || []).filter(function (x) { return !x.synced && !x.sync_error; }); n += changes[c].length; });
+    // Deleted entries waiting to be sent (B.removeEntry): only the marker goes to the server.
+    var outbox = (d.outbox || []).slice();
+    outbox.forEach(function (o) { (changes[o.c] = changes[o.c] || []).push(o.rec); n++; });
     var aud = (d.audit || []).filter(function (a) { return !a.up; }).slice(0, 2000);
     changes.audit = aud;
     if (!quiet) setStatus(L('Synchronisation…', 'Synchronising…'));
     var before = {}; COLS.forEach(function (c) { before[c] = {}; (d[c] || []).forEach(function (x) { before[c][x.id] = x._v || 0; }); });
     return api('/sync', { method: 'POST', body: { since: full ? null : session.lastSync, changes: changes } }).then(function (res) {
       aud.forEach(function (a) { a.up = true; });
-      Object.keys(res.accepted || {}).forEach(function (c) { res.accepted[c].forEach(function (id) { var x = B.byId(d[c], id); if (x) x.synced = true; }); });
-      var conflicts = [];
+      var isOut = function (c, id) { return outbox.some(function (o) { return o.c === c && o.rec.id === id; }); };
+      var dropOut = function (c, id) { d.outbox = (d.outbox || []).filter(function (o) { return !(o.c === c && o.rec.id === id); }); };
+      Object.keys(res.accepted || {}).forEach(function (c) { res.accepted[c].forEach(function (id) { if (isOut(c, id)) { dropOut(c, id); return; } var x = B.byId(d[c], id); if (x) x.synced = true; }); });
+      var conflicts = [], refusedDel = [];
       (res.rejected || []).forEach(function (r) {
+        if (isOut(r.collection, r.id)) {
+          // The server refused the deletion: the entry comes back on this device.
+          var o = outbox.filter(function (x) { return x.c === r.collection && x.rec.id === r.id; })[0];
+          dropOut(r.collection, r.id); if (o.prev && !B.byId(d[r.collection] || [], r.id)) (d[r.collection] = d[r.collection] || []).push(o.prev);
+          (o.kids || []).forEach(function (k) { if (!B.byId(d[k.c] || [], k.rec.id)) (d[k.c] = d[k.c] || []).push(k.rec); });
+          refusedDel.push(r); return;
+        }
         var x = B.byId(d[r.collection] || [], r.id);
         if (r.reason === 'conflict') conflicts.push(r);
+        else if (r.reason === 'deleted') d[r.collection] = (d[r.collection] || []).filter(function (y) { return y.id !== r.id; }); // deleted by someone else meanwhile
         else if (x) { x.sync_error = r.reason; x.synced = true; }
       });
+      if (refusedDel.length) B.notify(L('Suppression refusée par le serveur : ', 'Deletion refused by the server: ') + refusedDel.map(function (r) { return r.id + ' (' + r.reason + ')'; }).join(', '), 'err');
+      // The system administrator erased the records on the server: empty this device too, then reload.
+      if (!full && (res.data_epoch || null) !== (d.data_epoch || null)) {
+        COLS.forEach(function (c) { d[c] = (d[c] || []).filter(function (x) { return !x.synced; }); });
+        d.ai = {}; d.data_epoch = res.data_epoch || null; session.lastSync = null; saveSession(); B.save();
+        if (res.data_epoch) B.notify(L('Les enregistrements du serveur ont été effacés par l\'administrateur du système ; cet appareil a été vidé aussi.', 'The records on the server were erased by the system administrator; this device has been emptied too.'), 'ok');
+        return doSync(true, true);
+      }
+      if (full) d.data_epoch = res.data_epoch || null;
       COLS.forEach(function (c) {
         if (full) d[c] = (d[c] || []).filter(function (x) { return !x.synced; });
         (res.records[c] || []).forEach(function (rec) {
           var i = d[c].findIndex(function (x) { return x.id === rec.id; });
+          if (rec.removed) { if (i >= 0) d[c].splice(i, 1); return; } // deleted on another device
           if (i >= 0) d[c][i] = rec; else d[c].push(rec);
         });
       });
@@ -81,7 +107,9 @@
         lastOk = new Date(); B.server.live = true;
         // What is new for this person (records they did not have, or that changed)?
         var fresh = {}, nFresh = 0;
-        COLS.forEach(function (c) { fresh[c] = (res.records[c] || []).filter(function (r) { return !(r.id in before[c]) || before[c][r.id] !== (r._v || 0); }); nFresh += fresh[c].length; });
+        COLS.forEach(function (c) { fresh[c] = (res.records[c] || []).filter(function (r) { return !r.removed && (!(r.id in before[c]) || before[c][r.id] !== (r._v || 0)); }); nFresh += fresh[c].length; });
+        var nGone = COLS.reduce(function (s, c) { return s + (res.records[c] || []).filter(function (r) { return r.removed && r.id in before[c]; }).length; }, 0);
+        if (nGone) nFresh += nGone;
         if (!full && nFresh) B.newsFrom(fresh);
         setStatus('');
         if (full || n || nFresh || conflicts.length || rej.length) B.refresh(); else B.render({ chromeOnly: true });
@@ -112,22 +140,75 @@
 
   function setStatus(txt) { var el = B.$('#syncbtn'); if (el && txt) el.textContent = txt; }
 
-  // Called by the sign-in screen (auth.js).
+  // Offline sign-in. After a successful sign-in with the server, the account is remembered on this
+  // device: a salted PBKDF2 hash of the password (never the password) and the account's role and
+  // workplace. With no network, the same person can then sign in on this device for a limited
+  // number of days (configuration offline_days, default 30; 0 switches it off). Their entries wait on
+  // the device and are sent once the server answers and the session is renewed with the password.
+  var OFF = 'bdbv_offline_account:';
+  function offlineDays() { var c = (B.db().config || {}); return c.offline_days == null ? 30 : +c.offline_days; }
+  function rememberOffline(user, password) {
+    var days = offlineDays();
+    if (!days || user.must_change_password) { try { localStorage.removeItem(OFF + user.username); } catch (e) { /* ignore */ } return; }
+    makeVerifier(password).then(function (v) {
+      if (!v) return;
+      try { localStorage.setItem(OFF + user.username, JSON.stringify({ user: user, verifier: v, at: Date.now(), days: days })); } catch (e) { /* storage full */ }
+    });
+  }
+  function forgetOffline(username) { try { localStorage.removeItem(OFF + username); } catch (e) { /* ignore */ } }
+  function startSession(user, s) {
+    var prevUser = session && session.user && session.user.username;
+    if (prevUser && prevUser !== user.username) park(prevUser);
+    session = s; saveSession();
+    B.serverMode = true; applyIdentity();
+    var d = B.db();
+    COLS.forEach(function (c) { d[c] = (d[c] || []).filter(function (x) { return !x.demo && !x.synced && (!prevUser || prevUser === user.username); }); });
+    var back = unpark(user.username);
+    if (back) B.notify(back + L(' enregistrement(s) gardé(s) sur cet appareil vont être envoyés.', ' record(s) kept on this device will now be sent.'), 'ok');
+    B.st.tab = user.must_change_password ? 'changepw' : B.ROLES[user.role][0];
+  }
+  function offlineLogin(username, password) {
+    var c; try { c = JSON.parse(localStorage.getItem(OFF + username) || 'null'); } catch (e) { c = null; }
+    if (!c || !c.verifier) return Promise.reject(new Error('offline_unknown_account'));
+    if (c.days && Date.now() - c.at > c.days * 86400000) return Promise.reject(new Error('offline_too_old'));
+    return checkVerifier(password, c.verifier).then(function () {
+      offlinePw = password;
+      startSession(c.user, { token: null, user: c.user, lastSync: null, verifier: c.verifier, offline: true });
+      B.save(); B.render();
+      B.notify(L('Connecté hors ligne. Vos saisies restent sur l\'appareil et seront envoyées dès que le serveur répond.', 'Signed in offline. Your entries stay on this device and will be sent as soon as the server answers.'), 'ok');
+      return 'offline';
+    });
+  }
+  // After an offline sign-in: renew with the server as soon as it answers.
+  function renewOffline() {
+    if (!session || !session.offline || !offlinePw) return Promise.resolve(false);
+    var pw = offlinePw;
+    return api('/auth/login', { method: 'POST', body: { username: session.user.username, password: pw } }).then(function (r) {
+      offlinePw = null;
+      session.token = r.token; session.user = r.user; session.offline = false; session.expired = false; saveSession(); applyIdentity();
+      rememberOffline(r.user, pw);
+      B.notify(L('Connexion rétablie : vos saisies sont envoyées.', 'Connection back: your entries are being sent.'), 'ok');
+      return sync(true, true).then(function () { return true; });
+    }, function (e) {
+      if (e.status) { offlinePw = null; if (e.status === 401 || e.status === 403) forgetOffline(session.user.username); if (B.lock) B.lock('expired'); } // password changed or account disabled
+      return false;
+    });
+  }
+
+  // Called by the sign-in screen (auth.js). With no network, an account already used on this device
+  // can sign in offline.
   B.serverLogin = function (username, password) {
+    if (!B.st.online) return offlineLogin(username, password);
     return api('/auth/login', { method: 'POST', body: { username: username, password: password } }).then(function (r) {
-      var prevUser = session && session.user && session.user.username;
-      if (prevUser && prevUser !== r.user.username) park(prevUser);
-      session = { token: r.token, user: r.user, lastSync: null }; saveSession();
+      offlinePw = null;
+      startSession(r.user, { token: r.token, user: r.user, lastSync: null });
       makeVerifier(password).then(function (v) { if (v && session) { session.verifier = v; saveSession(); } });
-      B.serverMode = true; applyIdentity();
-      var d = B.db();
-      COLS.forEach(function (c) { d[c] = (d[c] || []).filter(function (x) { return !x.demo && !x.synced && (!prevUser || prevUser === r.user.username); }); });
-      var back = unpark(r.user.username);
-      if (back) B.notify(back + L(' enregistrement(s) gardé(s) sur cet appareil vont être envoyés.', ' record(s) kept on this device will now be sent.'), 'ok');
       // A temporary password must be replaced first; nothing is synchronised until then.
-      B.st.tab = r.user.must_change_password ? 'changepw' : B.ROLES[r.user.role][0];
       B.render();
-      return r.user.must_change_password ? null : sync(true);
+      return r.user.must_change_password ? null : sync(true).then(function () { rememberOffline(r.user, password); });
+    }, function (e) {
+      if (e.status) { if (e.status === 403) forgetOffline(username); throw e; } // account disabled: no offline sign-in either
+      return offlineLogin(username, password).catch(function (e2) { if (e2.message === 'offline_unknown_account') e2.message = 'server_unreachable_no_offline'; throw e2; });
     });
   };
   B.serverSignup = function (req) { return api('/auth/signup', { method: 'POST', body: req }); };
@@ -136,7 +217,7 @@
     return api('/auth/change-password', { method: 'POST', body: { current: current, password: password } }).then(function () {
       session.user.must_change_password = false; saveSession(); applyIdentity();
       B.st.tab = B.ROLES[session.user.role][0]; B.render();
-      return sync(true);
+      return sync(true).then(function () { rememberOffline(session.user, password); });
     });
   };
   B.apiCall = api; // for the user-administration screen (modules/admin.js)
@@ -205,11 +286,13 @@
   // (this also renews the session), otherwise against the hash kept on the device.
   B.serverUnlock = function (password) {
     var u = session && session.user; if (!u) return Promise.reject(new Error('no_session'));
-    var local = function () { return checkVerifier(password, session.verifier).then(function () { return session.token ? 'local' : 'local-expired'; }); };
+    var local = function () { return checkVerifier(password, session.verifier).then(function () { if (session.offline) offlinePw = password; return session.token ? 'local' : (session.offline ? 'local' : 'local-expired'); }); };
     if (!B.st.online || !base) return local();
     return api('/auth/login', { method: 'POST', body: { username: u.username, password: password } }).then(function (r) {
-      session.token = r.token; session.user = r.user; session.expired = false; saveSession(); applyIdentity();
-      return makeVerifier(password).then(function (v) { if (v) { session.verifier = v; saveSession(); } sync(false, true); return 'server'; });
+      var wasOffline = session.offline;
+      session.token = r.token; session.user = r.user; session.expired = false; session.offline = false; offlinePw = null; saveSession(); applyIdentity();
+      rememberOffline(r.user, password);
+      return makeVerifier(password).then(function (v) { if (v) { session.verifier = v; saveSession(); } sync(!!wasOffline, true); return 'server'; });
     }, function (e) { if (e.status) throw e; return local(); }); // no answer from the server: check on the device
   };
 
@@ -218,10 +301,12 @@
   function park(username) {
     var d = B.db(), out = {}, n = 0;
     COLS.forEach(function (c) { var l = (d[c] || []).filter(function (x) { return !x.synced && !x.demo; }); if (l.length) { out[c] = l; n += l.length; } });
+    if ((d.outbox || []).length) { out.outbox = d.outbox; n += d.outbox.length; }
     if (!n || !username) return 0;
     try {
       var prev = JSON.parse(localStorage.getItem(PARK + username) || '{}');
       COLS.forEach(function (c) { if (out[c]) prev[c] = (prev[c] || []).filter(function (x) { return !out[c].some(function (y) { return y.id === x.id; }); }).concat(out[c]); });
+      if (out.outbox) prev.outbox = (prev.outbox || []).concat(out.outbox);
       localStorage.setItem(PARK + username, JSON.stringify(prev));
     } catch (e) { return 0; }
     return n;
@@ -231,13 +316,14 @@
     if (!p) return 0;
     var d = B.db(), n = 0;
     COLS.forEach(function (c) { (p[c] || []).forEach(function (x) { if (!B.byId(d[c] || [], x.id)) { (d[c] = d[c] || []).push(x); n++; } }); });
+    if (p.outbox) { d.outbox = (d.outbox || []).concat(p.outbox); n += p.outbox.length; }
     try { localStorage.removeItem(PARK + username); } catch (e) { /* ignore */ }
     return n;
   }
 
   function logout(silent) {
     var d = B.db();
-    var pending = COLS.reduce(function (s, c) { return s + (d[c] || []).filter(function (x) { return !x.synced; }).length; }, 0);
+    var pending = (d.outbox || []).length + COLS.reduce(function (s, c) { return s + (d[c] || []).filter(function (x) { return !x.synced; }).length; }, 0);
     var user = session && session.user && session.user.username;
     var go = function () {
       park(user);
@@ -251,7 +337,7 @@
   }
 
   // Restore a saved session. auth.js calls this once B.applyAuth exists (api.js loads before it).
-  B.restoreServerSession = function () { if (session && session.user && (session.token || session.expired)) { applyIdentity(); return true; } return false; };
+  B.restoreServerSession = function () { if (session && session.user && (session.token || session.expired || session.offline)) { applyIdentity(); return true; } return false; };
   B.server.checking = !!base;
 
   // Check the server; on a deployment keep trying (a sleeping free-tier server can take a minute to wake).
@@ -264,6 +350,7 @@
       // A demonstration session is not valid on a real deployment.
       if (B.server.available && B.st.auth && B.st.auth.mode === 'demo') { B.signOut(); return; }
       if (session && session.token) return api('/auth/me').then(function () { sync(false); }).catch(function (e) { if (e.status === 401) expire(); });
+      if (session && session.offline) { renewOffline().then(function (ok) { if (!ok && session && session.offline && !offlinePw && B.lock) B.lock('expired'); }); return; }
       if (session && session.expired && B.lock) { B.lock('expired'); return; }
       B.render();
     }).catch(function () {
@@ -280,8 +367,12 @@
     checkServer();
     // Live: check the server every 30 s while the page is visible (every 2 min when hidden).
     var tick = 0;
-    setInterval(function () { tick++; if (!session || !B.st.online || !B.server.available) return; if (document.hidden && tick % 4) return; sync(false, true); }, 30000);
+    setInterval(function () {
+      tick++;
+      if (session && session.offline && B.st.online && !B.server.checking) { if (!B.server.available || offlinePw) checkServer(); return; } // signed in offline: look for the server
+      if (!session || !B.st.online || !B.server.available) return; if (document.hidden && tick % 4) return; sync(false, true);
+    }, 30000);
     document.addEventListener('visibilitychange', function () { if (!document.hidden && session && B.st.online) sync(false, true); });
-    window.addEventListener('online', function () { if (session && session.expired && B.lock) B.lock('expired'); else if (session) sync(false, true); });
+    window.addEventListener('online', function () { if (session && session.offline) { tries = 0; checkServer(); } else if (session && session.expired && B.lock) B.lock('expired'); else if (session) sync(false, true); });
   });
 })();

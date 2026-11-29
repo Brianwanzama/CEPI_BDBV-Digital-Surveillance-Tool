@@ -81,7 +81,7 @@
   function patientOf(a) {
     if (!a) return '-';
     var p = a.person || {}, name = B.can('see_names') && (p.last || p.first) ? (p.last || '') + ' ' + (p.first || '') + ' · ' : '';
-    return name + (p.age != null ? p.age + ' ' + L('ans', 'y') : '') + (p.sex ? ' · ' + p.sex : '');
+    return name + (p.age_group || (p.age != null ? B.ageGroup(p.age) : '')) + (p.sex ? ' · ' + p.sex : '');
   }
 
   /* ---------- actions ---------- */
@@ -212,7 +212,7 @@
     box.hidden = false;
     var a = B.byId(db().assessments, s.case_id), now = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16);
     var html = '<div class="mhead"><div><p class="eyebrow">' + L('Échantillon', 'Sample') + '</p><h3>' + esc(s.lab_id || L('ID labo à attribuer', 'Lab ID to assign')) + ' <span class="muted small">' + esc(s.id) + '</span></h3></div>' +
-      '<div class="vbar"><button class="sm" id="lpdf" type="button">' + L('Rapport individuel (PDF)', 'Individual report (PDF)') + '</button><button class="sm ghost" id="lclose" type="button">' + L('Fermer', 'Close') + '</button></div></div>' +
+      '<div class="vbar"><button class="sm" id="lpdf" type="button">' + L('Rapport individuel (PDF)', 'Individual report (PDF)') + '</button>' + (B.delBtn ? B.delBtn('samples', s, true) : '') + '<button class="sm ghost" id="lclose" type="button">' + L('Fermer', 'Close') + '</button></div></div>' +
       '<p><span class="pill">' + esc(lbl2(STATUS[s.status])) + '</span></p>' +
       '<h4>' + L('Patient et demande', 'Patient and request') + '</h4><div class="grid small">' +
       field(L('Cas', 'Case'), '<code>' + esc(s.case_id) + '</code>') + field(L('Patient', 'Patient'), esc(patientOf(a))) +

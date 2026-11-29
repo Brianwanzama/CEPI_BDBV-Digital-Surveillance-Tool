@@ -33,7 +33,7 @@ const TAG = Date.now().toString(36).toUpperCase();
   // 1. Nurse: a refresh keeps the session, the screen and what was typed; temperature starts at 37.0
   const { c: nc, p: nurse } = await phone('nurse.aru');
   await nurse.click('[data-tab="triage"]');
-  await nurse.fill('[name=last]', 'DRAFT' + TAG); await nurse.fill('[name=age]', '30');
+  await nurse.fill('[name=last]', 'DRAFT' + TAG); await nurse.selectOption('[name=age]', '30-39');
   await nurse.focus('[name=temp]'); await nurse.keyboard.press('ArrowUp');
   assert.strictEqual(+(await nurse.inputValue('[name=temp]')), 37, 'temperature starts from 37.0, not 0.1');
   await nurse.waitForTimeout(800);
@@ -113,7 +113,7 @@ const TAG = Date.now().toString(36).toUpperCase();
   // 6. Unsent records stay on the device for their author after sign-out, and are sent at the next sign-in
   await nc.setOffline(true);
   await nurse.evaluate(() => { BDBV.st.online = false; });
-  await nurse.fill('[name=last]', 'PARK' + TAG); await nurse.fill('[name=first]', 'Kept'); await nurse.fill('[name=age]', '41'); await nurse.selectOption('[name=sex]', 'M');
+  await nurse.fill('[name=last]', 'PARK' + TAG); await nurse.fill('[name=first]', 'Kept'); await nurse.selectOption('[name=age]', '40-49'); await nurse.selectOption('[name=sex]', 'M');
   await nurse.selectOption('[name=g_village]', 'Z-aru-A1-V1'); await nurse.check('[name=onset_unk]');
   await nurse.click('[data-item=fever] .o-yes span');
   await nurse.click('#tf button[type=submit]'); await nurse.waitForSelector('.result');

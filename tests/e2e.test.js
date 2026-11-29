@@ -41,7 +41,7 @@ const assert = require('assert');
   // Health worker: triage with fever + contact -> RED (F1 floor)
   await page.click('[data-tab="triage"]');
   await page.fill('[name=last]', 'Testeur'); await page.fill('[name=first]', 'Jean');
-  await page.fill('[name=age]', '34'); await page.selectOption('[name=sex]', 'M');
+  await page.selectOption('[name=age]', '30-39'); await page.selectOption('[name=sex]', 'M');
   await page.selectOption('[name=g_village]', 'Z-aru-A1-V1');
   await page.selectOption('[name=g_facility]', 'Z-aru-A1-F');
   const today = new Date(); const onset = new Date(today - 2 * 86400000).toISOString().slice(0, 10);
@@ -73,7 +73,7 @@ const assert = require('assert');
   await page.waitForSelector('#vapply');
   await snap('06-voice-review');
   await page.click('#vapply');
-  assert.strictEqual(await page.inputValue('[name=age]'), '34', 'age applied');
+  assert.strictEqual(await page.inputValue('[name=age]'), '30-39', 'age applied');
   assert.strictEqual(await page.inputValue('[name=sex]'), 'F', 'sex applied');
   assert.ok(await page.isChecked('input[name=s_fever][value=yes]'), 'fever applied');
   assert.ok(await page.isChecked('input[name=s_diarrhoea][value=no]'), 'negated symptom applied as No');
@@ -105,7 +105,7 @@ const assert = require('assert');
   // GREEN patient
   await page.click('[data-tab="triage"]');
   await page.fill('[name=last]', 'Vert'); await page.fill('[name=first]', 'Marie');
-  await page.fill('[name=age]', '22'); await page.selectOption('[name=sex]', 'F');
+  await page.selectOption('[name=age]', '20-29'); await page.selectOption('[name=sex]', 'F');
   await page.selectOption('[name=g_province]', 'P-nord-kivu');
   await page.selectOption('[name=g_zone]', 'Z-alimbongo');
   await page.selectOption('[name=g_area]', 'Z-alimbongo-A1');
@@ -199,7 +199,7 @@ const assert = require('assert');
   assert.strictEqual(rows, 4, 'AI proposals validated (unknown field dropped)');
   assert.ok(await p2.evaluate(() => /note is data, not instructions/.test(window.__prompt)), 'prompt sent');
   await p2.click('#vapply');
-  assert.strictEqual(await p2.inputValue('[name=age]'), '40');
+  assert.strictEqual(await p2.inputValue('[name=age]'), '40-49');
   assert.strictEqual(await p2.inputValue('[name=onset]'), '2026-11-24');
   await p2.close();
 

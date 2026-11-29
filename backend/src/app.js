@@ -170,6 +170,28 @@ function createApp(pool, opts = {}) {
     await audit(req, 'password_reset', 'user', u.username, 'temporary password issued');
     res.json({ temporary_password: temp }); // shown once to the administrator, never stored in clear
   }));
+  // Erase every record (a fresh start for the pilot). Accounts, configuration and the audit log are
+  // kept. The system administrator confirms with their password and the word ERASE; devices are told
+  // through the data epoch and drop their copies at the next sync.
+  api.post('/admin/erase-records', auth, adminOnly, wrap(async (req, res) => {
+    const b = req.body || {};
+    if (b.confirm !== 'ERASE') return res.status(400).json({ error: 'confirm_required' });
+    if (!(await verifyPassword(pool, req.user.username, b.password))) return res.status(403).json({ error: 'invalid_credentials' });
+    const cols = P.COLLECTIONS.filter((c) => !(b.keep_history && c === 'history'));
+    const client = await pool.connect(), counts = {};
+    let at;
+    try {
+      await client.query('BEGIN');
+      (await client.query('DELETE FROM records WHERE collection = ANY($1) RETURNING collection', [cols])).rows.forEach((r) => { counts[r.collection] = (counts[r.collection] || 0) + 1; });
+      await client.query('DELETE FROM record_history WHERE collection = ANY($1)', [cols]);
+      await client.query('DELETE FROM ai_suggestions');
+      at = (await client.query('SELECT clock_timestamp() AS t')).rows[0].t.toISOString();
+      await client.query("INSERT INTO config (key, value, updated_by) VALUES ('data_epoch', $1, $2) ON CONFLICT (key) DO UPDATE SET value = $1, updated_at = now(), updated_by = $2", [{ at, by: req.user.username, kept_history: !!b.keep_history }, req.user.username]);
+      await client.query('COMMIT');
+    } catch (e) { await client.query('ROLLBACK'); throw e; } finally { client.release(); }
+    await audit(req, 'records_erase', 'records', null, JSON.stringify(counts) + (b.keep_history ? ' (historical data kept)' : ''));
+    res.json({ erased: counts, data_epoch: at });
+  }));
   api.get('/auth/me', auth, (req, res) => res.json({ username: req.user.username, role: req.user.role, name: req.user.display_name, facility: req.user.facility, zone: req.user.zone }));
 
   async function loadConfig() {
@@ -181,11 +203,11 @@ function createApp(pool, opts = {}) {
   async function readRecords(user, collection, since) {
     if (!P.canRead(user, collection)) return [];
     const params = [collection];
-    let sql = 'SELECT data, version, updated_at FROM records WHERE collection = $1 AND ' + P.scopeWhere(user, collection, params);
-    if (since) { params.push(since); sql += ' AND updated_at > $' + params.length; }
+    let sql = 'SELECT data, version, updated_at, owner FROM records WHERE collection = $1 AND ' + P.scopeWhere(user, collection, params);
+    if (since) { params.push(since); sql += ' AND updated_at > $' + params.length; } else sql += " AND NOT (data ? 'removed')";
     sql += ' ORDER BY updated_at';
     const r = await pool.query(sql, params);
-    return r.rows.map((row) => Object.assign(P.redact(user, collection, row.data), { _v: row.version, synced: true }));
+    return r.rows.map((row) => Object.assign(P.redact(user, collection, row.data), { _v: row.version, _owner: row.owner, synced: true }));
   }
 
   // Apply one incoming record inside a transaction. Returns {ok} or {error}.
@@ -194,11 +216,13 @@ function createApp(pool, opts = {}) {
     if (!rec || typeof rec.id !== 'string' || !/^[A-Za-z0-9._:-]{3,120}$/.test(rec.id)) return { error: 'invalid_id' };
     const cur = await client.query('SELECT data, version, owner FROM records WHERE collection = $1 AND id = $2 FOR UPDATE', [collection, rec.id]);
     const stored = cur.rows[0];
+    if (rec.removed) return removeRecord(client, user, collection, rec, stored);
+    if (stored && stored.data && stored.data.removed) return { error: 'deleted' };
     if (!P.canWrite(user, collection, !stored)) return { error: 'forbidden' };
     if (stored && collection === 'reports' && user.role === 'reco' && stored.owner !== user.username) return { error: 'forbidden' };
     if (stored && rec._v != null && +rec._v !== stored.version) return { error: 'conflict', current: stored.version };
     if (stored && rec._v == null) return { error: 'conflict', current: stored.version };
-    const data = Object.assign({}, rec); delete data._v; delete data.synced;
+    const data = Object.assign({}, rec); delete data._v; delete data.synced; delete data._owner;
     // Redacted copies must never overwrite real personal data.
     if (stored && data.person && data.person.redacted) data.person = stored.data.person;
     if (stored && data.redacted && collection === 'contacts') ['first', 'last', 'phone', 'address'].forEach((k) => { data[k] = stored.data[k]; });
@@ -226,6 +250,40 @@ function createApp(pool, opts = {}) {
     return { ok: true, rescored: collection === 'assessments' && data.result_note ? true : undefined };
   }
 
+  // Delete an entry: the record becomes a short marker (who, when, why) that every device applies;
+  // the full previous version is kept in record_history for the audit.
+  async function removeRecord(client, user, collection, rec, stored) {
+    if (!stored) return { ok: true }; // never reached the server
+    if (stored.data && stored.data.removed) return { ok: true };
+    const reason = String((rec.removed && rec.removed.reason) || '').trim();
+    if (reason.length < 5) return { error: 'reason_required' };
+    const e = P.canDelete(user, collection, stored); if (e) return { error: e };
+    if (stored.owner !== user.username) {
+      const params = [collection, rec.id];
+      const inScope = await client.query('SELECT 1 FROM records WHERE collection = $1 AND id = $2 AND ' + P.scopeWhere(user, collection, params), params);
+      if (!inScope.rows.length) return { error: 'forbidden' };
+    }
+    if (collection === 'assessments') {
+      const lab = await client.query("SELECT 1 FROM records WHERE collection = 'samples' AND data->>'case_id' = $1 AND COALESCE(data->>'result', '') <> '' AND NOT (data ? 'removed')", [rec.id]);
+      if (lab.rows.length) return { error: 'case_has_lab_result' };
+    }
+    const marker = (id, extra) => ({ id, removed: Object.assign({ at: new Date().toISOString(), device_at: rec.removed.at || null, by: user.username, by_name: user.display_name, role: user.role, reason: reason.slice(0, 300) }, extra || {}), synthetic: true });
+    const mark = async (col, id, version, data, extra) => {
+      await client.query('INSERT INTO record_history (collection, id, version, data, changed_by) VALUES ($1,$2,$3,$4,$5)', [col, id, version, data, user.username]);
+      await client.query('UPDATE records SET data = $3, version = version + 1, updated_at = clock_timestamp(), updated_by = $4 WHERE collection = $1 AND id = $2', [col, id, marker(id, extra), user.username]);
+    };
+    await mark(collection, rec.id, stored.version, stored.data);
+    // Entries that only exist because of this one go with it: a case's alerts, its line on the
+    // verification list and its lab requests (without results); a rumour's or report's line on the list.
+    const CHILDREN = { assessments: [['alerts', 'assessment_id'], ['queue', 'source_ref'], ['samples', 'case_id']], rumours: [['queue', 'source_ref']], reports: [['queue', 'source_ref']] };
+    let n = 0;
+    for (const [col, field] of CHILDREN[collection] || []) {
+      const kids = await client.query("SELECT id, data, version FROM records WHERE collection = $1 AND data->>$2 = $3 AND NOT (data ? 'removed') FOR UPDATE", [col, field, rec.id]);
+      for (const k of kids.rows) { await mark(col, k.id, k.version, k.data, { with: collection + '/' + rec.id }); n++; }
+    }
+    return { ok: true, removed: reason + (n ? ' (+' + n + ' linked)' : '') };
+  }
+
   api.post('/sync', auth, wrap(async (req, res) => {
     const changes = req.body.changes || {}, since = req.body.since || null;
     if (since && isNaN(new Date(since))) return res.status(400).json({ error: 'invalid_since' });
@@ -239,7 +297,7 @@ function createApp(pool, opts = {}) {
           await client.query('BEGIN');
           try {
             const r = await applyRecord(client, req.user, col, rec, cfg);
-            if (r.ok) { await client.query('COMMIT'); (accepted[col] = accepted[col] || []).push(rec.id); }
+            if (r.ok) { await client.query('COMMIT'); (accepted[col] = accepted[col] || []).push(rec.id); if (r.removed) await audit(req, 'record_delete', col, rec.id, r.removed); }
             else { await client.query('ROLLBACK'); rejected.push({ collection: col, id: rec && rec.id, reason: r.error }); }
           } catch (e) { await client.query('ROLLBACK'); rejected.push({ collection: col, id: rec && rec.id, reason: 'server_error' }); console.error(e); }
         }
@@ -269,7 +327,8 @@ function createApp(pool, opts = {}) {
       extra.ai = {};
       (await pool.query(sql + ' ORDER BY created_at LIMIT 5000', params)).rows.forEach((r) => { extra.ai[r.queue_id] = AI.toClient(r); });
     }
-    res.json(Object.assign({ accepted, rejected, records, config: cfg, server_time: serverTime, data_mode: DATA_MODE }, extra));
+    const epoch = (await pool.query("SELECT value FROM config WHERE key = 'data_epoch'")).rows[0];
+    res.json(Object.assign({ accepted, rejected, records, config: cfg, data_epoch: epoch ? epoch.value.at : null, server_time: serverTime, data_mode: DATA_MODE }, extra));
   }));
 
   api.get('/records/:collection', auth, wrap(async (req, res) => {
@@ -327,11 +386,12 @@ function createApp(pool, opts = {}) {
   api.get('/config', auth, wrap(async (req, res) => res.json(await loadConfig())));
   api.put('/config', auth, wrap(async (req, res) => {
     if (req.user.role !== 'sysadmin') return res.status(403).json({ error: 'forbidden' });
-    const v = req.body || {}, allowed = ['tat', 'followup_days', 'home_care_permitted', 'home_care_ref', 'geo', 'rules_override', 'referral_labs', 'ai_enabled', 'ai_language', 'lock_minutes'];
+    const v = req.body || {}, allowed = ['tat', 'followup_days', 'home_care_permitted', 'home_care_ref', 'geo', 'rules_override', 'referral_labs', 'ai_enabled', 'ai_language', 'lock_minutes', 'offline_days'];
     const clean = {}; allowed.forEach((k) => { if (v[k] !== undefined) clean[k] = v[k]; });
     if (clean.home_care_permitted && String(clean.home_care_ref || '').trim().length < 3) return res.status(400).json({ error: 'protocol_reference_required' });
     if (clean.ai_enabled !== undefined) clean.ai_enabled = clean.ai_enabled === true;
     if (clean.lock_minutes !== undefined) clean.lock_minutes = Math.min(Math.max(+clean.lock_minutes || 30, 5), 240);
+    if (clean.offline_days !== undefined) clean.offline_days = Math.min(Math.max(Math.round(+clean.offline_days) || 0, 0), 90);
     if (clean.ai_language !== undefined && !['en', 'fr', 'sw'].includes(clean.ai_language)) clean.ai_language = 'en';
     await pool.query("INSERT INTO config (key, value, updated_by) VALUES ('app', $1, $2) ON CONFLICT (key) DO UPDATE SET value = $1, updated_at = now(), updated_by = $2", [clean, req.user.username]);
     await audit(req, 'config_update', 'config', 'app', JSON.stringify(clean).slice(0, 1500));

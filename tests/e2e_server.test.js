@@ -69,7 +69,7 @@ const TAG = 'SRV' + Date.now().toString(36).toUpperCase(); // unique per run (th
   assert.deepStrictEqual(facs, ['Z-aru-A1-F']);
   await page.click('[data-tab="triage"]');
   await page.fill('[name=last]', TAG); await page.fill('[name=first]', 'Test');
-  await page.fill('[name=age]', '41'); await page.selectOption('[name=sex]', 'M');
+  await page.selectOption('[name=age]', '40-49'); await page.selectOption('[name=sex]', 'M');
   await page.selectOption('[name=g_village]', 'Z-aru-A1-V2');
   await page.check('[name=onset_unk]');
   await page.click('[data-item=fever] .o-yes span');

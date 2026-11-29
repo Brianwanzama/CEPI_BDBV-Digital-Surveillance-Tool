@@ -112,7 +112,7 @@ const assert = require('assert');
   await page.click('[data-ctriage="' + ct.id + '"]');
   assert.strictEqual(await page.inputValue('[name=last]'), 'KASONGO');
   assert.ok(await page.isChecked('input[name=s_contact_case][value=yes]'));
-  await page.fill('[name=age]', '25'); await page.selectOption('[name=sex]', 'F');
+  await page.selectOption('[name=age]', '20-29'); await page.selectOption('[name=sex]', 'F');
   await page.check('[name=onset_unk]'); await page.click('[data-item=fever] .o-yes span');
   await page.click('#tf button[type=submit]'); await page.waitForSelector('.result');
   const ct2 = await db((id) => { const c = BDBV.db().contacts.find(x => x.id === id); const a = BDBV.db().assessments.find(x => x.id === c.referred_assessment); return { status: c.status, cat: a.result.category, link: a.contact_id === id }; }, ct.id);
