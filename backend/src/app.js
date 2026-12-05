@@ -330,7 +330,7 @@ function createApp(pool, opts = {}) {
       (await pool.query(sql + ' ORDER BY created_at LIMIT 5000', params)).rows.forEach((r) => { extra.ai[r.queue_id] = AI.toClient(r); });
     }
     const epoch = (await pool.query("SELECT value FROM config WHERE key = 'data_epoch'")).rows[0];
-    res.json(Object.assign({ accepted, rejected, records, config: cfg, data_epoch: epoch ? epoch.value.at : null, server_time: serverTime, data_mode: DATA_MODE }, extra));
+    res.json(Object.assign({ accepted, rejected, records, config: cfg, ai_available: AI.enabled(cfg), data_epoch: epoch ? epoch.value.at : null, server_time: serverTime, data_mode: DATA_MODE }, extra));
   }));
 
   api.get('/records/:collection', auth, wrap(async (req, res) => {
@@ -402,6 +402,17 @@ function createApp(pool, opts = {}) {
 
   // ---- AI suggestions (verification support; off until switched on by the system administrator) ----
   const AI_ROLES = { rumour: P.VERIFY, brief: [...P.VERIFY, 'decideur', 'facility_head', ...P.LAB], lab_review: P.LAB };
+  // Voice capture at triage: nurses and clinicians send the note; proposals come back for review.
+  api.post('/ai/voice', auth, wrap(async (req, res) => {
+    if (!['soignant', 'clinician'].includes(req.user.role)) return res.status(403).json({ error: 'forbidden' });
+    const cfg = await loadConfig();
+    if (!AI.enabled(cfg)) return res.status(503).json({ error: 'ai_unavailable' });
+    const text = String((req.body && req.body.transcript) || '').trim();
+    if (text.length < 5) return res.status(400).json({ error: 'empty_note' });
+    const out = await AI.voice(text, req.body.assessed);
+    await audit(req, 'ai_voice', 'assessment', null, out.status + ' ' + (out.items ? out.items.length + ' item(s)' : out.error || ''));
+    res.json(out);
+  }));
   api.get('/ai/status', auth, wrap(async (req, res) => {
     if (![...AI_ROLES.brief, 'sysadmin'].includes(req.user.role)) return res.status(403).json({ error: 'forbidden' });
     const cfg = await loadConfig();

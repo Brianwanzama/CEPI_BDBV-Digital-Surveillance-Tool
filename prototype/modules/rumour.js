@@ -47,8 +47,9 @@
         place_text: place, date_occurred: E.pdate.value, submitted_at: B.iso(new Date()), description: desc, n_people: +E.pn.value || 0, n_deaths: +E.pdeaths.value || 0,
         anonymous: anon, name: anon ? '' : E.pname.value.trim(), phone: anon ? '' : E.pphone.value.trim(), relationship: E.prel.value,
         attachment: f ? { name: f.name, type: f.type, size: f.size } : null, synced: false, demo: false };
-      var showDone = function (ref, phone) {
-        v.innerHTML = '<section class="card ok public"><h2>✓ ' + L('Merci, votre signalement est enregistré', 'Thank you, your report is saved') + '</h2>' +
+      var showDone = function (ref, phone, waiting, sent) {
+        v.innerHTML = '<section class="card ok public"><h2>✓ ' + (waiting ? L('Votre signalement est gardé sur ce téléphone', 'Your report is kept on this phone') : (sent ? L('Merci, votre signalement est envoyé', 'Thank you, your report is sent') : L('Merci, votre signalement est enregistré', 'Thank you, your report is saved'))) + '</h2>' +
+          (waiting ? '<p><b>' + L('Pas de réseau pour l\'instant. Il sera envoyé automatiquement dès que le réseau revient, quand cette page est ouverte. Vous pouvez fermer la page et la rouvrir plus tard.', 'There is no network at the moment. It will be sent automatically as soon as the network returns, while this page is open. You can close the page and open it again later.') + '</b></p>' : '') +
           '<p>' + L('Numéro de référence : ', 'Reference number: ') + '<b><code>' + esc(ref) + '</code></b></p>' +
           '<p>' + L('L\'équipe de surveillance va vérifier. ', 'The surveillance team will check it. ') + (phone ? L('Elle pourra vous appeler.', 'They may call you.') : '') + '</p>' +
           '<p class="small">' + L('En cas de malade grave ou de décès suspect, appelez aussi l\'infirmier titulaire ou le numéro d\'alerte de votre zone.', 'For a seriously ill person or a suspicious death, also call the health-area nurse or your zone\'s alert number.') + '</p>' +
@@ -64,9 +65,19 @@
         B.save();
         showDone(r.id, r.phone);
       };
-      // Straight to the server when one is reachable (public reporters have no account).
-      var srv = B.submitPublicRumour && B.submitPublicRumour({ type: r.type, geo: r.geo, place_text: r.place_text, date_occurred: r.date_occurred, description: r.description, n_people: r.n_people, n_deaths: r.n_deaths, anonymous: r.anonymous, name: r.name, phone: r.phone, relationship: r.relationship, attachment: r.attachment });
-      if (srv) { srv.then(function (res) { showDone(res.id, r.phone); }).catch(storeLocal); return; }
+      // Public reporters have no account: on the deployed system the report goes straight to the server,
+      // or waits in this phone's public outbox and is sent automatically when the network returns.
+      var body = { type: r.type, geo: r.geo, place_text: r.place_text, date_occurred: r.date_occurred, description: r.description, n_people: r.n_people, n_deaths: r.n_deaths, anonymous: r.anonymous, name: r.name, phone: r.phone, relationship: r.relationship, attachment: r.attachment };
+      if (B.server && B.server.deployed && !B.st.auth && B.queuePublicRumour) {
+        var wait = function () { B.queuePublicRumour(body, r.id); showDone(r.id, r.phone, true); };
+        var srv = B.submitPublicRumour(body);
+        if (!srv) return wait();
+        srv.then(function (res) { showDone(res.id, r.phone, false, true); }, function (e) {
+          if (e.status && e.status < 500 && e.status !== 429) { B.notify(L('Signalement refusé par le serveur : ', 'Report refused by the server: ') + e.message, 'err'); return; }
+          wait();
+        });
+        return;
+      }
       storeLocal();
     };
   };

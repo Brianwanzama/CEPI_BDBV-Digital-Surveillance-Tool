@@ -487,3 +487,32 @@ test('AI with Google Gemini: request format, schema fallback, quota and key erro
     ['AI_PROVIDER', 'GEMINI_API_KEY', 'GEMINI_BASE_URL'].forEach((k, i) => { const v = [saved.p, saved.k, saved.u][i]; if (v === undefined) delete process.env[k]; else process.env[k] = v; });
   }
 });
+
+test('voice capture on the server: nurses and clinicians only, proposals checked against the form, phone numbers removed', async () => {
+  const note = '45 year old man, trader. Sick for 4 days with high fever and headache, eyes are red, no rash. He helped bury his brother 8 days ago. Temperature 39.2. Phone +243 81 234 5678.';
+  process.env.AI_PROVIDER = 'mock';
+  try {
+    assert.strictEqual((await call('POST', '/ai/voice', { transcript: note }, T['surveillance'])).status, 403);
+    assert.strictEqual((await call('POST', '/ai/voice', { transcript: '' }, T['nurse.aru'])).status, 400);
+    const r = (await call('POST', '/ai/voice', { transcript: note, assessed: '2026-12-03' }, T['nurse.aru'])).body;
+    assert.strictEqual(r.status, 'ok');
+    const ids = r.items.map((i) => i.id + ':' + i.status);
+    ['fever:yes', 'headache:yes', 'conjunctivitis:yes', 'rash:no', 'funeral:yes'].forEach((x) => assert.ok(ids.includes(x), x + ' in ' + ids.join(',')));
+    assert.strictEqual(r.items.find((i) => i.id === 'funeral').date, '2026-11-25');
+    assert.deepStrictEqual([r.temperature_c, r.person.age_years, r.person.sex, r.person.phone], [39.2, 45, 'M', undefined], 'phone number removed before the AI');
+    const sync = await pull(T['nurse.aru'], new Date().toISOString());
+    assert.strictEqual(sync.ai_available, true, 'the app is told AI is available');
+  } finally { delete process.env.AI_PROVIDER; }
+  assert.strictEqual((await call('POST', '/ai/voice', { transcript: note }, T['nurse.aru'])).status, 503, 'no AI service: the app uses the basic extraction');
+  // Gemini receives the answer format with the allowed form fields
+  const http = require('http'); let body = null;
+  const fake = http.createServer((req, res) => { let raw = ''; req.on('data', (c) => { raw += c; }); req.on('end', () => { body = JSON.parse(raw); res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: JSON.stringify({ items: [{ id: 'fever', status: 'yes', evidence: 'high fever' }, { id: 'not_a_field', status: 'yes', evidence: 'x' }] }) }] } }] })); }); }).listen(0);
+  Object.assign(process.env, { AI_PROVIDER: 'gemini', GEMINI_API_KEY: 'test-key', GEMINI_BASE_URL: 'http://127.0.0.1:' + fake.address().port });
+  try {
+    const r = (await call('POST', '/ai/voice', { transcript: note }, T['clinician.aru'])).body;
+    assert.deepStrictEqual(r.items.map((i) => i.id), ['fever'], 'unknown fields dropped');
+    const sch = body.generationConfig.responseJsonSchema;
+    assert.ok(sch.properties.items.items.properties.id.enum.includes('contact_case'));
+    assert.ok(!/234 5678/.test(JSON.stringify(body)) && /EVERY form field/.test(JSON.stringify(body)));
+  } finally { fake.close(); ['AI_PROVIDER', 'GEMINI_API_KEY', 'GEMINI_BASE_URL'].forEach((k) => delete process.env[k]); }
+});

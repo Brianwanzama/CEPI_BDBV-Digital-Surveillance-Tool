@@ -493,6 +493,7 @@
   function voicePanel() {
     return '<details class="voice" id="vpanel"><summary>' + L('Saisie vocale assistée par IA (facultatif)', 'AI voice capture (optional)') + '</summary>' +
       '<p class="small">' + L('Dictez ou tapez ce que dit le patient (ou votre résumé). L\'IA <b>propose</b> des réponses avec la phrase source ; rien n\'entre dans le formulaire sans votre validation. L\'audio n\'est pas enregistré : seul le texte est utilisé.', 'Dictate or type what the patient says (or your summary). The AI <b>proposes</b> answers with the source phrase; nothing enters the form until you accept it. Audio is not recorded: only the text is used.') + '</p>' +
+      '<p class="small">' + L('Ne dictez pas le nom ni le téléphone du patient : tapez-les dans le formulaire.', 'Do not dictate the patient\'s name or phone number: type them in the form.') + '</p>' +
       '<label class="check"><input type="checkbox" id="vconsent"> ' + L('Le patient (ou l\'accompagnant) accepte la saisie vocale et la transcription', 'The patient (or carer) agrees to voice capture and transcription') + '</label>' +
       '<div class="vbar"><button type="button" id="vmic" class="primary">' + L('Démarrer la dictée', 'Start dictation') + '</button>' +
       '<label class="inl">' + L('Langue parlée', 'Spoken language') + ' <select id="vlang"><option value="fr"' + (st.lang === 'fr' ? ' selected' : '') + '>Français</option><option value="en"' + (st.lang === 'en' ? ' selected' : '') + '>English</option><option value="sw"' + (st.lang === 'sw' ? ' selected' : '') + '>Kiswahili</option></select></label>' +
@@ -508,14 +509,18 @@
       '<p class="note small">' + L('Prototype : la transcription et l\'extraction peuvent passer par un service en ligne. Utiliser seulement avec des cas fictifs. En production : consentement, accord de traitement des données et approbation du Ministère de la Santé requis (voir document 05).', 'Prototype: transcription and extraction may use an online service. Use only with role-played cases. In production: consent, a data-processing agreement and Ministry of Health approval are required (see document 05).') + '</p></details>';
   }
 
+  // On the deployed system the AI runs on the server (POST /ai/voice), when the server has an AI
+  // service and the phone is online; otherwise the basic offline extraction is used.
+  function serverAI() { var S2 = window.BDBV.server; return !!(S2 && S2.aiAvailable && st.auth && st.auth.mode === 'server' && st.online && ['soignant', 'clinician'].indexOf(st.role) >= 0); }
   function refreshVoice() {
     var mic = $('#vmic'); if (!mic) return;
     var canMic = !!(AI.dictation || SR);
     mic.hidden = !canMic; $('#vnomic').hidden = canMic;
-    $('#vextract').hidden = !AI.sample;
-    var eng = $('#vengine');
-    if (!AI.sample && !eng.textContent) eng.textContent = L('IA indisponible ici : extraction de base hors ligne seulement.', 'AI is not available here: basic offline extraction only.');
-    if (AI.sample && eng.textContent.indexOf(L('IA indisponible', 'AI is not available')) === 0) eng.textContent = '';
+    var ai = !!(AI.sample || serverAI());
+    $('#vextract').hidden = !ai;
+    var eng = $('#vengine'), off = L('IA indisponible ici : extraction de base hors ligne seulement.', 'AI is not available here: basic offline extraction only.'), offNet = L('Hors ligne : extraction de base seulement. L\'IA sera disponible au retour du réseau.', 'Offline: basic extraction only. The AI is available again when the network returns.');
+    if (!ai && (!eng.textContent || eng.textContent === off || eng.textContent === offNet)) eng.textContent = (st.auth && st.auth.mode === 'server' && !st.online) ? offNet : off;
+    if (ai && (eng.textContent === off || eng.textContent === offNet)) eng.textContent = '';
   }
   function appendTranscript(txt) {
     var ta = $('#vtext'); if (!ta || !txt) return;
@@ -579,8 +584,13 @@
     aiCtl = new AbortController();
     $('#vextract').disabled = true; $('#vstop').hidden = false;
     $('#vengine').textContent = L('L\'IA lit la note…', 'AI is reading the note…');
-    AI.sample.json(V.buildPrompt(txt, rules(), assessedYmd(form)), { signal: aiCtl.signal }).then(function (raw) {
-      showReview(form, V.validate(raw, rules()), 'ai');
+    var ask = AI.sample ? AI.sample.json(V.buildPrompt(txt, rules(), assessedYmd(form)), { signal: aiCtl.signal }).then(function (raw) { return V.validate(raw, rules()); })
+      : window.BDBV.apiCall('/ai/voice', { method: 'POST', body: { transcript: txt, assessed: assessedYmd(form) } }).then(function (r) {
+        if (r.status !== 'ok') throw { code: r.error === 'rate_limited' ? 'rate_limited' : (r.error === 'refused' ? 'refused' : (r.error === 'bad_output' ? 'invalid_json' : 'upstream_error')) };
+        return V.validate(r, rules());
+      }, function (e) { throw { code: e.message === 'ai_unavailable' ? 'sampling_disabled' : 'upstream_error' }; });
+    ask.then(function (prop) {
+      showReview(form, prop, 'ai');
     }).catch(function (e) {
       var code = (e && e.code) || 'upstream_error';
       var msg = {
@@ -593,7 +603,7 @@
       }[code];
       if (msg == null) msg = L('Échec de l\'IA. Réessayez ou utilisez l\'extraction de base.', 'AI failed. Try again or use basic extraction.');
       var eng = $('#vengine'); if (eng) eng.textContent = msg;
-      if (['not_granted', 'sampling_disabled', 'not_declared', 'capability_disabled', 'capability_removed'].indexOf(code) >= 0) { AI.sample = null; refreshVoice(); }
+      if (['not_granted', 'sampling_disabled', 'not_declared', 'capability_disabled', 'capability_removed'].indexOf(code) >= 0) { AI.sample = null; if (window.BDBV.server) window.BDBV.server.aiAvailable = false; refreshVoice(); }
     }).then(function () { var b = $('#vextract'); if (b) b.disabled = false; var s2 = $('#vstop'); if (s2) s2.hidden = true; });
   }
 
@@ -635,9 +645,24 @@
           (r.conflict ? '<br><span class="flag small">' + L('La note se contredit', 'The note contradicts itself') + '</span>' : '') + '</td><td class="small">' + (r.evidence ? '<q>' + esc(r.evidence) + '</q>' : '') + '</td></tr>';
       }).join('') + '</table></div>' +
       '<div class="vbar"><button type="button" class="primary" id="vapply">' + L('Appliquer la sélection au formulaire', 'Apply selected to the form') + '</button> <button type="button" class="ghost" id="vdiscard">' + L('Ignorer', 'Discard') + '</button></div>' +
+      notMentioned(form, rows) +
       '<p class="muted small">' + L('Les éléments non mentionnés restent « Inconnu ». Le score est calculé seulement à partir du formulaire.', 'Items not mentioned stay "Unknown". The score is computed from the form only.') + '</p>';
     $('#vapply').onclick = function () { applyRows(form); };
     $('#vdiscard').onclick = function () { $('#vreview').innerHTML = ''; st.voice.rows = []; };
+  }
+
+  // Questions the note did not answer (and not yet answered in the form): to ask the patient.
+  function notMentioned(form, rows) {
+    var got = {}; rows.forEach(function (r) { got[r.key] = true; });
+    var skip = ['dt', 'dro', 'ict', 'other_signs'];
+    var miss = rules().items.filter(function (it) { var el = form.elements['s_' + it.id]; return skip.indexOf(it.id) < 0 && !got['item:' + it.id] && !(el && el.value); });
+    var basics = [];
+    if (!got.age && !form.elements.age.value) basics.push(L('tranche d\'âge', 'age range'));
+    if (!got.sex && !form.elements.sex.value) basics.push(L('sexe', 'sex'));
+    if (!got.onset && !form.elements.onset.value && !form.elements.onset_unk.checked) basics.push(L('date de début', 'onset date'));
+    if (!miss.length && !basics.length) return '';
+    return '<div class="card warn small vmiss"><b>' + L('Pas dans la note : à demander au patient', 'Not in the note: ask the patient') + ' (' + (miss.length + basics.length) + ')</b><br>' +
+      basics.concat(miss.map(function (it) { return lbl(it); })).map(esc).join(' · ') + '</div>';
   }
 
   function markAI(el, key) { if (!el) return; el.classList.remove('ai-checked'); el.classList.add('ai'); el.setAttribute('data-ai', key); }
@@ -1246,7 +1271,7 @@
     iso: iso, ymd: ymd, fmtDT: fmtDT, fmtD: fmtD, chip: chip, newId: newId, user: function () { return USERS[st.role]; }, userCtx: function () { return USER_CTX[st.role] || {}; },
     geoFields: geoFields, bindGeo: bindGeo, readGeo: readGeo, geoOfVillage: geoOfVillage, inGeo: inGeo, inPeriod: inPeriod,
     bars: bars, stacked: stacked, weekly: weekly, trend: trend, pct: pct, opts: opts, codeOpts: codeOpts,
-    USER_NAMES: USER_NAMES, USER_CTX: USER_CTX, sysText: sysText, SYS: SYS, OCCUPATIONS: OCCUPATIONS, AGE_GROUPS: AGE_GROUPS, ageGroup: ageGroup, classLabel: classLabel, CLASS: CLASS, EVT: EVT, evLabel: evLabel, DAY: DAY, RECO_HOME: RECO_HOME, prng: prng, pois: pois
+    USER_NAMES: USER_NAMES, USER_CTX: USER_CTX, refreshVoice: refreshVoice, sysText: sysText, SYS: SYS, OCCUPATIONS: OCCUPATIONS, AGE_GROUPS: AGE_GROUPS, ageGroup: ageGroup, classLabel: classLabel, CLASS: CLASS, EVT: EVT, evLabel: evLabel, DAY: DAY, RECO_HOME: RECO_HOME, prng: prng, pois: pois
   });
   document.addEventListener('DOMContentLoaded', init);
 })();

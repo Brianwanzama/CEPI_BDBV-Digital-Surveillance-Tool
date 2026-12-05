@@ -109,7 +109,7 @@ Entries made offline wait on the device. When the server answers again, the sess
 
 AI support is optional and switched on only when the server holds an API key. During testing it uses Google's Gemini API on its free tier, which is acceptable only because the data are synthetic: on that tier Google may use what is sent to improve its products. It is labelled as a suggestion wherever it appears, and it changes no record or decision.
 
-- **Voice capture at triage.** A spoken or typed note is turned into proposed answers. The health worker checks and accepts each one, and AI-proposed answers are highlighted until confirmed.
+- **Voice capture at triage.** A spoken or typed note is turned into proposed answers. The health worker checks and accepts each one, and AI-proposed answers are highlighted until confirmed. The questions the note did not answer are listed so that they can be asked. Without a network, a basic keyword extraction runs on the phone instead.
 - **Community reports and rumours.** The AI gives a summary, possible duplicates, questions to ask the reporter and a suggested priority. The suggested priority is shown beside the rule-based priority.
 - **Situation brief.** A short note is written from aggregated counts only.
 - **Laboratory check.** Before approval, the AI checks a pseudonymised sample record (age range, sex, risk level, onset and signs) and reports possible issues.
@@ -138,7 +138,7 @@ These tests check that the software does what it was designed to do (verificatio
 
 | Test suite | What it checks | Result (29 November 2026) |
 |---|---|---|
-| `backend` (24 tests) | Sign-in, scope by role, removal of names, server recomputing the score, write permissions, laboratory release by the manager only, verification stages, versions and conflicts, incremental sync, accounts, AI by role, deleting entries, erasing all records | 24/24 pass |
+| `backend` (27 tests) | Sign-in, scope by role, removal of names, server recomputing the score, write permissions, laboratory release by the manager only, verification stages, versions and conflicts, incremental sync, accounts, AI by role, deleting entries, erasing all records, voice capture on the server | 27/27 pass |
 | `scoring` | Floors, the 21-day window, domain caps, overrides, community signals kept apart, early-warning signals | 16/16 pass |
 | `voice` | Keyword extraction in three languages, negation, dates, checking AI replies | 9/9 pass |
 | `i18n` | Every frontline screen has Kiswahili text | pass |
@@ -146,6 +146,7 @@ These tests check that the software does what it was designed to do (verificatio
 | `e2e_server`, `e2e_flow` | Several people at once on a running server: information reaches the next person without anyone pressing Sync | pass (10 and 11 checks) |
 | `e2e_phase1` | Phone use: refresh keeps the session and typed text, the 30-minute lock, unsent entries kept on a shared phone | 8/8 pass |
 | `e2e_dashboard_ai` | Dashboard figures open exactly the records counted, the actions menu on each alert, AI functions with the mock provider | 9/9 pass |
+| `e2e_offline_flow` | Every sender works with the network cut (public reporter, RECO, nurse, clinician, laboratory, surveillance); when it returns, each entry reaches the intended people without anyone pressing Sync | 12/12 pass |
 | `e2e_v3` | Phone Back button, age range at triage, deleting entries, offline sign-in with mobile data off, erasing all records | 8/8 pass |
 | `boundaries`, `version` | Boundary import, matching version names | pass |
 

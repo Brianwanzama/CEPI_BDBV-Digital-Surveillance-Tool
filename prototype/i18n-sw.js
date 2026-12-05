@@ -106,6 +106,13 @@
     'Village: ': 'Kijiji: ', 'Health area: ': 'Eneo dogo la afya: ', 'Zone: ': 'Eneo: ', 'Health area, ': 'Eneo dogo la afya, ', ' last days: ': ' siku zilizopita: ', 'unexplained deaths ': 'vifo visivyoelezeka ', 'suspected Ebola deaths ': 'vifo vinavyoshukiwa Ebola ', 'alerts ': 'tahadhari ', 'clusters ': 'makundi ', 'unverified events ': 'matukio yasiyothibitishwa ',
     'These signals are not part of the individual score.': 'Ishara hizi si sehemu ya alama ya mgonjwa.', 'Live result': 'Matokeo ya papo hapo',
     // voice capture
+    'Do not dictate the patient\'s name or phone number: type them in the form.': 'Usiseme jina wala namba ya simu ya mgonjwa: viandike kwenye fomu.',
+    'Offline: basic extraction only. The AI is available again when the network returns.': 'Nje ya mtandao: uchambuzi wa msingi tu. AI itapatikana tena mtandao ukirudi.',
+    'age range': 'kundi la umri', 'onset date': 'tarehe ya kuanza kuugua', 'Not in the note: ask the patient': 'Haipo kwenye maelezo: muulize mgonjwa',
+    'Your report is kept on this phone': 'Ripoti yako imehifadhiwa kwenye simu hii', 'Thank you, your report is sent': 'Asante, ripoti yako imetumwa',
+    'There is no network at the moment. It will be sent automatically as soon as the network returns, while this page is open. You can close the page and open it again later.': 'Hakuna mtandao kwa sasa. Itatumwa yenyewe mara mtandao ukirudi, ukurasa huu ukiwa wazi. Unaweza kufunga ukurasa na kuufungua tena baadaye.',
+    'Report refused by the server: ': 'Ripoti imekataliwa na seva: ',
+    'Your report was sent to the surveillance team (reference ': 'Ripoti yako imetumwa kwa timu ya ufuatiliaji (namba ya kumbukumbu ', 'A report kept on this phone was refused by the server: ': 'Ripoti iliyohifadhiwa kwenye simu hii imekataliwa na seva: ',
     'AI voice capture (optional)': 'Kurekodi kwa sauti kwa msaada wa AI (si lazima)',
     'Dictate or type what the patient says (or your summary). The AI <b>proposes</b> answers with the source phrase; nothing enters the form until you accept it. Audio is not recorded: only the text is used.': 'Sema au andika anachosema mgonjwa (au muhtasari wako). AI <b>inapendekeza</b> majibu pamoja na sentensi chanzo; hakuna kinachoingia kwenye fomu mpaka ukubali. Sauti hairekodiwi: maandishi pekee yanatumika.',
     'The patient (or carer) agrees to voice capture and transcription': 'Mgonjwa (au mlezi) amekubali kurekodiwa kwa sauti na kuandikwa', 'Start dictation': 'Anza kuongea', 'Spoken language': 'Lugha inayozungumzwa',

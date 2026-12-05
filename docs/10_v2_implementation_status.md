@@ -135,6 +135,14 @@ The technical assessment of 28 November 2026 found the causes of three problems 
 | Night-time laboratory requests by nurses | **Not restricted by time** | Nurses can request a test at any time; the agreed rule (high-risk patients, from 18:00) is not enforced by the system |
 | 2-hour assignment target | **Not a separate measure yet** | Turnaround targets cover acknowledgement, start, verification and approval |
 
+## 10.2i Update: voice capture with the server's AI, public reports offline, full offline check
+
+| Item | Status | Notes |
+|---|---|---|
+| Voice capture missed questions | **Fixed** | On the deployed system the AI button was not available (it worked only in the claude.ai copy), so only the keyword extraction ran. The server now does the AI extraction (Gemini or Claude). The prompt asks for every field; the keyword extraction understands more phrasings; and the questions the note did not cover are listed for the health worker to ask |
+| Public report with no network | **Fixed** | It was kept only in the phone's browser and never sent. It now waits in a public outbox and is sent when the network returns |
+| Offline end to end | **Checked** | New test: entries made with the network cut reach the intended people when it returns (see docs/11 §11.7) |
+
 ## 10.3 Outstanding issues and inputs needed
 
 1. **Gazetteer below health-zone level** (MoH/DSNIS, possibly GRID3): health-area and village lists with codes and verified coordinates, and the master facility list. Province and health-zone boundaries are now in place (document 11 §11.9).

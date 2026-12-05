@@ -35,17 +35,22 @@ function model() {
 }
 function enabled(cfg) { return !!(provider() && !(cfg && cfg.ai_enabled === false)); }
 
+// spec = { system, user, schema, inPrompt }: inPrompt is the same request as one text with the schema
+// written in (used when an API refuses the schema).
+function taskSpec(task, payload, lang) {
+  return { system: SH.TASKS[task].system, user: SH.userMessage(task, payload, lang), schema: SH.TASKS[task].schema, inPrompt: SH.pagePrompt(task, payload, lang) };
+}
 let client = null;
-async function callClaude(task, payload, lang) {
+async function callClaude(spec) {
   if (!client) client = new Anthropic(); // reads ANTHROPIC_API_KEY
   const response = await client.beta.messages.create({
     model: MODEL,
     max_tokens: 4000,
     betas: ['server-side-fallback-2026-07-01'],
     fallbacks: 'default',
-    output_config: { effort: 'medium', format: { type: 'json_schema', schema: SH.TASKS[task].schema } },
-    system: SH.TASKS[task].system,
-    messages: [{ role: 'user', content: SH.userMessage(task, payload, lang) }]
+    output_config: { effort: 'medium', format: { type: 'json_schema', schema: spec.schema } },
+    system: spec.system,
+    messages: [{ role: 'user', content: spec.user }]
   });
   if (response.stop_reason === 'refusal') throw Object.assign(new Error('refused'), { code: 'refused' });
   if (response.stop_reason === 'max_tokens') throw Object.assign(new Error('truncated'), { code: 'truncated' });
@@ -54,14 +59,14 @@ async function callClaude(task, payload, lang) {
 }
 // Google Gemini API (REST, no extra library). Structured output with the same JSON schema; if the
 // API refuses the schema, one retry asks for JSON with the schema written into the prompt instead.
-async function callGemini(task, payload, lang, inPrompt) {
+async function callGemini(spec, inPrompt) {
   const base = (process.env.GEMINI_BASE_URL || 'https://generativelanguage.googleapis.com').replace(/\/$/, '');
   const url = base + '/v1beta/models/' + encodeURIComponent(model()) + ':generateContent';
   const gen = { responseMimeType: 'application/json', maxOutputTokens: 8192, temperature: 0.2 };
-  if (!inPrompt) gen.responseJsonSchema = SH.TASKS[task].schema;
+  if (!inPrompt) gen.responseJsonSchema = spec.schema;
   const body = inPrompt
-    ? { contents: [{ role: 'user', parts: [{ text: SH.pagePrompt(task, payload, lang) }] }], generationConfig: gen }
-    : { systemInstruction: { parts: [{ text: SH.TASKS[task].system }] }, contents: [{ role: 'user', parts: [{ text: SH.userMessage(task, payload, lang) }] }], generationConfig: gen };
+    ? { contents: [{ role: 'user', parts: [{ text: spec.inPrompt }] }], generationConfig: gen }
+    : { systemInstruction: { parts: [{ text: spec.system }] }, contents: [{ role: 'user', parts: [{ text: spec.user }] }], generationConfig: gen };
   const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 90000);
   let r, b;
   try {
@@ -70,7 +75,7 @@ async function callGemini(task, payload, lang, inPrompt) {
   } catch (e) { throw Object.assign(new Error('network'), { code: e.name === 'AbortError' ? 'timeout' : 'network_error' }); } finally { clearTimeout(timer); }
   if (!r.ok) {
     const msg = String((b.error && b.error.message) || '');
-    if (r.status === 400 && !inPrompt && /schema|response_?json_?schema|Unknown name|Invalid JSON payload/i.test(msg) && !/API key/i.test(msg)) return callGemini(task, payload, lang, true);
+    if (r.status === 400 && !inPrompt && /schema|response_?json_?schema|Unknown name|Invalid JSON payload/i.test(msg) && !/API key/i.test(msg)) return callGemini(spec, true);
     const code = /API key/i.test(msg) || r.status === 401 || r.status === 403 ? 'not_authorised' : r.status === 429 ? 'rate_limited' : r.status === 404 ? 'model_not_found' : 'api_error_' + r.status;
     throw Object.assign(new Error(msg || code), { code });
   }
@@ -83,6 +88,30 @@ async function callGemini(task, payload, lang, inPrompt) {
   if (!text) throw Object.assign(new Error('empty'), { code: 'bad_output' });
   return { result: JSON.parse(text), model: b.modelVersion || model() };
 }
+function complete(spec) { return provider() === 'gemini' ? callGemini(spec) : callClaude(spec); }
+
+// Voice capture at triage: the note is turned into proposed answers (the health worker checks each one).
+// Phone numbers are removed first; the app asks health workers not to say names in the note.
+const V = require(path.join(__dirname, '..', '..', 'prototype', 'voice.js'));
+function rules() { return require('./shared').BASE_RULES; }
+async function voice(transcript, assessedYmd) {
+  const note = SH.scrub(String(transcript || ''), 12000);
+  const day = /^\d{4}-\d{2}-\d{2}$/.test(assessedYmd || '') ? assessedYmd : new Date().toISOString().slice(0, 10);
+  const R = rules();
+  try {
+    let raw;
+    if (provider() === 'mock') raw = V.mockAI(note, R, day);
+    else {
+      const prompt = V.buildPrompt(note, R, day);
+      raw = (await complete({ system: 'You extract triage form answers from a clinical note and reply with JSON only.', user: prompt, schema: V.schema(R), inPrompt: prompt })).result;
+    }
+    return Object.assign({ status: 'ok', model: model(), at: new Date().toISOString() }, V.validate(raw, R));
+  } catch (e) {
+    if (provider() === 'gemini') console.error('Gemini: ' + (e.code || '') + ' ' + e.message);
+    return { status: 'error', model: model(), error: errorCode(e), at: new Date().toISOString() };
+  }
+}
+
 function errorCode(e) {
   if (e instanceof Anthropic.RateLimitError) return 'rate_limited';
   if (e instanceof Anthropic.AuthenticationError) return 'not_authorised';
@@ -94,7 +123,7 @@ function errorCode(e) {
 async function run(task, payload, lang, ctx) {
   try {
     const p = provider();
-    const out = p === 'mock' ? { result: SH.mock(task, payload), model: 'mock' } : (p === 'gemini' ? await callGemini(task, payload, lang) : await callClaude(task, payload, lang));
+    const out = p === 'mock' ? { result: SH.mock(task, payload), model: 'mock' } : await complete(taskSpec(task, payload, lang));
     return Object.assign({ status: 'ok', model: out.model, at: new Date().toISOString() }, SH.clean(task, out.result, ctx));
   } catch (e) {
     if (provider() === 'gemini') console.error('Gemini: ' + (e.code || '') + ' ' + e.message);
@@ -166,4 +195,4 @@ function sanitise(v, depth) {
 }
 async function assist(task, payload, lang) { return run(task, sanitise(payload, 0), lang); }
 
-module.exports = { provider, model, enabled, analyse, schedule, toClient, assist, sanitise, MODEL, SOURCES, describe: SH.describeAlert, scrub: SH.scrub };
+module.exports = { provider, model, enabled, voice, analyse, schedule, toClient, assist, sanitise, MODEL, SOURCES, describe: SH.describeAlert, scrub: SH.scrub };

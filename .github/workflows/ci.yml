@@ -75,6 +75,7 @@ jobs:
           SEED_DEMO_DATA: "true"
           SEED_USER_PASSWORD: ci-demo-password
           AI_PROVIDER: mock
+          ACCOUNT_RATE_LIMIT: "100" # several browser tests request accounts from one address
         run: |
           psql postgres://postgres:postgres@localhost:5432/postgres -c "CREATE DATABASE bdbv_e2e"
           node backend/src/server.js > server.log 2>&1 &
@@ -89,6 +90,7 @@ jobs:
           node tests/e2e_flow.test.js
           node tests/e2e_phase1.test.js
           node tests/e2e_dashboard_ai.test.js
+          node tests/e2e_offline_flow.test.js
           node tests/e2e_v3.test.js   # erases the test server: keep it last
 
       - name: Server log

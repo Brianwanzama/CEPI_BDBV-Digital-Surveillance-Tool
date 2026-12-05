@@ -31,6 +31,7 @@ services:
       SEED_DEMO_DATA: ${SEED_DEMO_DATA:-true}
       # AI suggestions: off unless a provider is set here AND switched on in Configuration
       AI_PROVIDER: ${AI_PROVIDER:-}
+      ACCOUNT_RATE_LIMIT: ${ACCOUNT_RATE_LIMIT:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GEMINI_MODEL: ${GEMINI_MODEL:-}

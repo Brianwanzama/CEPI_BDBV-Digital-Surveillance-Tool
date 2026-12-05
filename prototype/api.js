@@ -101,6 +101,7 @@
       })).then(function () {
         mergeConfig(res.config);
         if (res.officers) d.officers = res.officers;
+        var hadAI = B.server.aiAvailable; B.server.aiAvailable = !!res.ai_available; if (hadAI !== B.server.aiAvailable && B.refreshVoice) B.refreshVoice();
         if (res.ai) { d.ai = d.ai || {}; Object.keys(res.ai).forEach(function (k) { d.ai[k] = res.ai[k]; }); }
         session.lastSync = res.server_time; saveSession(); B.save();
         var rej = (res.rejected || []).filter(function (r) { return r.reason !== 'conflict'; });
@@ -134,9 +135,32 @@
   };
   // Public rumour straight to the server when there is no session.
   B.submitPublicRumour = function (r) {
-    if (!base || !B.server.available || session) return null;
+    if (!base || !B.server.available || !B.st.online || session) return null;
     return api('/public/rumours', { method: 'POST', body: r });
   };
+  // Public reports made with no network wait here (this phone only) and are sent when it returns.
+  var POUT = 'bdbv_public_outbox';
+  function pubList() { try { return JSON.parse(localStorage.getItem(POUT) || '[]'); } catch (e) { return []; } }
+  function pubSave(l) { try { if (l.length) localStorage.setItem(POUT, JSON.stringify(l)); else localStorage.removeItem(POUT); } catch (e) { /* storage blocked */ } }
+  B.queuePublicRumour = function (body, ref) { var l = pubList(); l.push({ ref: ref, body: body, at: Date.now() }); pubSave(l); };
+  B.publicPending = function () { return pubList().length; };
+  var pubBusy = false;
+  function flushPublic() {
+    if (pubBusy || !base || !B.st.online || !pubList().length) return;
+    pubBusy = true;
+    (function next() {
+      var l = pubList(); if (!l.length) { pubBusy = false; return; }
+      api('/public/rumours', { method: 'POST', body: l[0].body }).then(function (res) {
+        pubSave(pubList().slice(1));
+        B.notify(L('Votre signalement a été envoyé à l\'équipe de surveillance (référence ', 'Your report was sent to the surveillance team (reference ') + res.id + ').', 'ok');
+        next();
+      }, function (e) {
+        pubBusy = false;
+        if (e.status && e.status < 500 && e.status !== 429) { pubSave(pubList().slice(1)); B.notify(L('Un signalement gardé sur ce téléphone a été refusé par le serveur : ', 'A report kept on this phone was refused by the server: ') + e.message, 'err'); }
+      });
+    })();
+  }
+  B.flushPublic = flushPublic;
 
   function setStatus(txt) { var el = B.$('#syncbtn'); if (el && txt) el.textContent = txt; }
 
@@ -347,6 +371,7 @@
     api('/health').then(function (h) {
       B.server.available = h.status === 'ok';
       B.server.checking = false;
+      flushPublic();
       // A demonstration session is not valid on a real deployment.
       if (B.server.available && B.st.auth && B.st.auth.mode === 'demo') { B.signOut(); return; }
       if (session && session.token) return api('/auth/me').then(function () { sync(false); }).catch(function (e) { if (e.status === 401) expire(); });
@@ -369,10 +394,11 @@
     var tick = 0;
     setInterval(function () {
       tick++;
+      if (B.st.online && B.server.available) flushPublic();
       if (session && session.offline && B.st.online && !B.server.checking) { if (!B.server.available || offlinePw) checkServer(); return; } // signed in offline: look for the server
       if (!session || !B.st.online || !B.server.available) return; if (document.hidden && tick % 4) return; sync(false, true);
     }, 30000);
     document.addEventListener('visibilitychange', function () { if (!document.hidden && session && B.st.online) sync(false, true); });
-    window.addEventListener('online', function () { if (session && session.offline) { tries = 0; checkServer(); } else if (session && session.expired && B.lock) B.lock('expired'); else if (session) sync(false, true); });
+    window.addEventListener('online', function () { if (pubList().length) { tries = 0; checkServer(); } if (session && session.offline) { tries = 0; checkServer(); } else if (session && session.expired && B.lock) B.lock('expired'); else if (session) sync(false, true); });
   });
 })();
